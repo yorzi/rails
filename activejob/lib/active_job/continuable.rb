@@ -40,9 +40,10 @@ module ActiveJob
       unless block_given?
         step_method = method(step_name)
 
-        raise ArgumentError, "Step method '#{step_name}' must accept 0 or 1 arguments" if step_method.arity > 1
+        raise ArgumentError, "Step method '#{step_name}' must accept 0 or 1 arguments" unless (-2..1).cover?(step_method.arity)
 
-        if step_method.parameters.any? { |type, name| type == :key || type == :keyreq }
+        parameters = step_method.parameters
+        if parameters.any? { |type, _| type == :key || type == :keyreq } || parameters.first&.first == :keyrest
           raise ArgumentError, "Step method '#{step_name}' must not accept keyword arguments"
         end
 

@@ -75,6 +75,44 @@ class ActiveJob::TestContinuation < ActiveSupport::TestCase
     assert_equal %w[ new_item_123 new_item_432 new_item_6565 new_item_3243 new_item_234 new_item_13 new_item_22 ], IteratingRecord.records.map(&:name)
   end
 
+  class StepSignatureJob < ContinuableJob
+    def two_required(first, second, *rest)
+    end
+
+    def keywords_only(**kwargs)
+    end
+
+    def forward(...)
+      record_step(...)
+    end
+
+    attr_reader :received_step
+
+    def record_step(step, **kwargs)
+      @received_step = step
+    end
+  end
+
+  test "rejects step methods with multiple required arguments and a rest argument" do
+    job = StepSignatureJob.new
+    error = assert_raises(ArgumentError) { job.step(:two_required) }
+    assert_equal "Step method 'two_required' must accept 0 or 1 arguments", error.message
+    assert_not_predicate job.continuation, :started?
+  end
+
+  test "rejects step methods with only keyword rest arguments" do
+    job = StepSignatureJob.new
+    error = assert_raises(ArgumentError) { job.step(:keywords_only) }
+    assert_equal "Step method 'keywords_only' must not accept keyword arguments", error.message
+    assert_not_predicate job.continuation, :started?
+  end
+
+  test "accepts step methods that forward a positional argument" do
+    job = StepSignatureJob.new
+    job.step(:forward)
+    assert_instance_of ActiveJob::Continuation::Step, job.received_step
+  end
+
   class LinearJob < ContinuableJob
     cattr_accessor :items
 
