@@ -190,6 +190,7 @@ module ActiveJob
     def retry_job(options = {})
       instrument :enqueue_retry, options.slice(:error, :wait) do
         scheduled_at, queue_name, priority = self.scheduled_at, self.queue_name, self.priority
+        self.scheduled_at = nil
         enqueue options
       ensure
         self.scheduled_at, self.queue_name, self.priority = scheduled_at, queue_name, priority

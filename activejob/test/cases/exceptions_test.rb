@@ -21,6 +21,18 @@ class ExceptionsTest < ActiveSupport::TestCase
     end
   end
 
+  test "retrying a previously scheduled job without a wait enqueues it immediately" do
+    adapter = ActiveJob::QueueAdapters::TestAdapter.new
+    RetryJob.with(queue_adapter: adapter) do
+      job = RetryJob.new
+      original_time = job.scheduled_at = 1.minute.ago
+
+      assert_notification("enqueue.active_job") { job.retry_job }
+      assert_nil adapter.enqueued_jobs.sole["scheduled_at"]
+      assert_equal original_time, job.scheduled_at
+    end
+  end
+
   unless adapter_skips_scheduling?(ActiveJob::Base.queue_adapter)
     setup do
       JobBuffer.clear
