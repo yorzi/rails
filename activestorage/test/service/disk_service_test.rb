@@ -12,6 +12,23 @@ class ActiveStorage::Service::DiskServiceTest < ActiveSupport::TestCase
     assert_equal :tmp, @service.name
   end
 
+  test "compose with a missing source leaves no partial destination" do
+    destination = SecureRandom.base58(24)
+    assert_raises(ActiveStorage::FileNotFoundError) do
+      @service.compose([ @key, SecureRandom.base58(24) ], destination)
+    end
+    assert_not @service.exist?(destination)
+  ensure
+    @service.delete(destination)
+  end
+
+  test "a failed compose preserves an existing destination" do
+    assert_raises(ActiveStorage::InvalidKeyError) do
+      @service.compose([ @key, "" ], @key)
+    end
+    assert_equal FIXTURE_DATA, @service.download(@key)
+  end
+
   test "url_for_direct_upload" do
     original_url_options = Rails.application.routes.default_url_options.dup
     Rails.application.routes.default_url_options.merge!(protocol: "http", host: "test.example.com", port: 3001)

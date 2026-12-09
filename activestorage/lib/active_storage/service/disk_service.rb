@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "active_support/core_ext/file/atomic"
 require "active_support/core_ext/numeric/bytes"
 
 module ActiveStorage
@@ -142,11 +143,11 @@ module ActiveStorage
     end
 
     def compose(source_keys, destination_key, **)
-      File.open(make_path_for(destination_key), "w") do |destination_file|
+      File.atomic_write(make_path_for(destination_key)) do |destination_file|
         source_keys.each do |source_key|
-          File.open(path_for(source_key), "rb") do |source_file|
-            IO.copy_stream(source_file, destination_file)
-          end
+          IO.copy_stream(path_for(source_key), destination_file)
+        rescue Errno::ENOENT
+          raise ActiveStorage::FileNotFoundError
         end
       end
     end
