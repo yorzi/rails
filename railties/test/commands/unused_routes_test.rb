@@ -209,6 +209,22 @@ class Rails::Command::UnusedRoutesTest < ActiveSupport::TestCase
     OUTPUT
   end
 
+  test "route without controller when top-level Controller constant exists" do
+    app_file "app/models/controller.rb", <<-RUBY
+      class Controller
+      end
+    RUBY
+
+    app_file "config/routes.rb", <<-RUBY
+      Rails.application.routes.draw do
+        get "/old", to: redirect("/new")
+        get "/rack", to: ->(_env) { [200, {}, ["OK"]] }
+      end
+    RUBY
+
+    assert_includes run_unused_routes_command, "No unused routes found."
+  end
+
   private
     def run_unused_routes_command(args = [], allow_failure: false)
       rails "unused_routes", args, allow_failure: allow_failure

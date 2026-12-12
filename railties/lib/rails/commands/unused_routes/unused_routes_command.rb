@@ -14,7 +14,7 @@ module Rails
           requirements = route.requirements
           @controller_name = requirements[:controller]
           @action_name = requirements[:action]
-          @controller_class = (@controller_name.to_s.camelize + "Controller").safe_constantize
+          @controller_class = "#{@controller_name.camelize}Controller".safe_constantize if @controller_name
         end
 
         def unused?
