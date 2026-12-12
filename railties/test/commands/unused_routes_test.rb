@@ -215,10 +215,28 @@ class Rails::Command::UnusedRoutesTest < ActiveSupport::TestCase
       end
     RUBY
 
+    app_file "app/controllers/posts_controller.rb", <<-RUBY
+      class PostsController < ActionController::Base
+        def index; end
+      end
+    RUBY
+
     app_file "config/routes.rb", <<-RUBY
       Rails.application.routes.draw do
         get "/old", to: redirect("/new")
         get "/rack", to: ->(_env) { [200, {}, ["OK"]] }
+        get "/posts", to: PostsController, action: :index
+      end
+    RUBY
+
+    assert_includes run_unused_routes_command, "No unused routes found."
+  end
+
+  test "Rack endpoints with controller defaults are not controller actions" do
+    app_file "config/routes.rb", <<-RUBY
+      Rails.application.routes.draw do
+        get "/rack", to: ->(_env) { [200, {}, ["OK"]] }, defaults: { controller: :posts }
+        get "/old", to: redirect("/new"), defaults: { controller: "legacy" }
       end
     RUBY
 

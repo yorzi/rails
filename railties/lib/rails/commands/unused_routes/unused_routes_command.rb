@@ -14,7 +14,7 @@ module Rails
           requirements = route.requirements
           @controller_name = requirements[:controller]
           @action_name = requirements[:action]
-          @controller_class = "#{@controller_name.camelize}Controller".safe_constantize if @controller_name
+          @controller_class = (@controller_name.to_s.camelize + "Controller").safe_constantize if @controller_name
         end
 
         def unused?
@@ -56,7 +56,7 @@ module Rails
         def routes
           @routes ||= begin
             routes = Rails.application.routes.routes.select do |route|
-              RouteInfo.new(route).unused?
+              route.dispatcher? && RouteInfo.new(route).unused?
             end
 
             ActionDispatch::Journey::Routes.new(routes)
