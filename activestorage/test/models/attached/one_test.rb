@@ -59,6 +59,38 @@ class ActiveStorage::OneAttachedTest < ActiveSupport::TestCase
     assert_nothing_raised { @user.avatar.download }
   end
 
+  test "closes files opened from a Pathname during identification, analysis and upload" do
+    path = file_fixture("image.gif")
+    files = []
+    path.define_singleton_method(:open) do |&block|
+      file = File.open(self)
+      files << file
+      if block
+        begin
+          block.call(file)
+        ensure
+          file.close
+        end
+      else
+        file
+      end
+    end
+
+    @user.avatar_with_immediate_analysis.attach(path)
+    assert_equal path.binread, @user.avatar_with_immediate_analysis.download
+    assert_not_empty files
+    files.each { |file| assert_predicate file, :closed? }
+  ensure
+    files.each(&:close)
+  end
+
+  test "keeps an attachment file supplied by the caller open" do
+    file_fixture("image.gif").open do |file|
+      @user.avatar_with_immediate_analysis.attach(file)
+      assert_not_predicate file, :closed?
+    end
+  end
+
   test "attaching an existing blob to an existing record" do
     @user.avatar.attach create_blob(filename: "funky.jpg")
     assert_equal "funky.jpg", @user.avatar.filename.to_s

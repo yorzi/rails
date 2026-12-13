@@ -29,6 +29,8 @@ module ActiveStorage
       if io = open_attachable_io
         attachment.uploaded(io: io)
       end
+    ensure
+      io&.close if attachable.is_a?(Pathname)
     end
 
     def save
@@ -97,12 +99,14 @@ module ActiveStorage
             service_name: attachment_service_name
           )
         when Pathname
-          ActiveStorage::Blob.build_after_unfurling(
-            io: attachable.open,
-            filename: File.basename(attachable),
-            record: record,
-            service_name: attachment_service_name
-          )
+          attachable.open do |io|
+            ActiveStorage::Blob.build_after_unfurling(
+              io: io,
+              filename: File.basename(attachable),
+              record: record,
+              service_name: attachment_service_name
+            )
+          end
         else
           raise(
             ArgumentError,
@@ -177,6 +181,7 @@ module ActiveStorage
         yield if io || blob.local_io
       ensure
         blob.local_io = nil if io
+        io&.close if attachable.is_a?(Pathname)
       end
   end
 end
