@@ -163,6 +163,30 @@ class ActiveStorage::CustomTransformerTest < ActiveSupport::TestCase
     assert_equal "audio/mpeg", variant.image.content_type
   end
 
+  test "purging a blob of a custom media type deletes its variants" do
+    ActiveStorage.transformers += [ AudioTransformer ]
+    blob = create_file_blob(filename: "audio.mp3", content_type: "audio/mpeg")
+    variant = blob.variant(sample_rate: 44100).processed
+    assert blob.service.exist?(variant.key)
+
+    blob.purge
+
+    assert_not blob.service.exist?(blob.key)
+    assert_not blob.service.exist?(variant.key)
+  end
+
+  test "purging an image deletes its variants after its type stops being variable" do
+    blob = create_file_blob(filename: "racecar.jpg")
+    variant = blob.variant(resize_to_limit: [ 100, 100 ]).processed
+
+    ActiveStorage.with(variable_content_types: []) do
+      assert_not blob.variable?
+      blob.purge
+    end
+
+    assert_not blob.service.exist?(variant.key)
+  end
+
   test "a non-web image is still converted to PNG" do
     ActiveStorage.transformers += [ AudioTransformer ]
     blob = create_file_blob(filename: "racecar.tif", content_type: "image/tiff")
