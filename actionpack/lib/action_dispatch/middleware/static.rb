@@ -143,7 +143,7 @@ module ActionDispatch
             else
               headers[ActionDispatch::Constants::VARY] = "accept-encoding"
 
-              if accept_encoding(env).any? { |enc, _| ACCEPTABLE[content_encoding].match?(enc) }
+              if accept_encoding(env).any? { |enc, quality| quality.positive? && ACCEPTABLE[content_encoding].match?(enc) }
                 headers[ActionDispatch::Constants::CONTENT_ENCODING] = content_encoding
                 return precompressed_filepath, headers
               end

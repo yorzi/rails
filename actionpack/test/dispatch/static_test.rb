@@ -220,6 +220,24 @@ class StaticTest < ActiveSupport::TestCase
     assert_equal "br", response.headers["content-encoding"]
   end
 
+  def test_serves_gzip_when_brotli_has_zero_quality
+    file_name = "/gzip/application-a71b3024f80aea3181c09774ca17e712.js"
+    response = get(file_name, "HTTP_ACCEPT_ENCODING" => "br;q=0, gzip;q=0.5")
+
+    assert_equal "gzip", response.headers["content-encoding"]
+    assert_equal "accept-encoding", response.headers["vary"]
+    assert_gzip file_name, response
+  end
+
+  def test_serves_uncompressed_file_when_brotli_and_gzip_have_zero_quality
+    file_name = "/gzip/application-a71b3024f80aea3181c09774ca17e712.js"
+    response = get(file_name, "HTTP_ACCEPT_ENCODING" => "br;q=0, gzip;q=0.000")
+
+    assert_nil response.headers["content-encoding"]
+    assert_equal "accept-encoding", response.headers["vary"]
+    assert_equal File.read(File.join(@root, file_name)), response.body
+  end
+
   def test_does_not_modify_path_info
     file_name = "/gzip/application-a71b3024f80aea3181c09774ca17e712.js"
     env = Rack::MockRequest.env_for(file_name, { "PATH_INFO" => file_name, "HTTP_ACCEPT_ENCODING" => "gzip", "REQUEST_METHOD" => "POST" })

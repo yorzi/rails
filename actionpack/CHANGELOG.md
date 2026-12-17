@@ -1,3 +1,10 @@
+*   Respect `q=0` in `Accept-Encoding` when serving precompressed static files.
+
+    For example, a client sending `br;q=0, gzip` now receives the gzip
+    version when both Brotli and gzip files are available.
+
+    *Andy Wang*
+
 *   Keep `private` in a `Cache-Control: private, no-cache` header.
 
     The header was reduced to `no-cache`, which lets shared caches such as CDNs
