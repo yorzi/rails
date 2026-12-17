@@ -1,3 +1,11 @@
+*   Fix detailed error responses for blocked hosts.
+
+    `ActionDispatch::HostAuthorization` now sends an empty body for HEAD
+    requests, renders plain text for XHR requests, and uses the request's
+    CSP nonce on the HTML error page.
+
+    *Andy Wang*
+
 *   Keep `private` in a `Cache-Control: private, no-cache` header.
 
     The header was reduced to `no-cache`, which lets shared caches such as CDNs

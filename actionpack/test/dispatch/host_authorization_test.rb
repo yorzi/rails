@@ -24,6 +24,43 @@ class HostAuthorizationTest < ActionDispatch::IntegrationTest
     assert_match "Blocked hosts: www.example.com", response.body
   end
 
+  test "omits debug info for HEAD requests" do
+    @app = build_app(%w(only.com))
+
+    head "/", env: { "action_dispatch.show_detailed_exceptions" => true }
+
+    assert_response :forbidden
+    assert_empty response.body
+    assert_equal "0", response.headers["content-length"]
+  end
+
+  test "renders plain text debug info for XHR requests" do
+    @app = build_app(%w(only.com))
+
+    get "/", xhr: true, env: { "action_dispatch.show_detailed_exceptions" => true }
+
+    assert_response :forbidden
+    assert_equal "text/plain; charset=utf-8", response.headers["content-type"]
+    assert_match "Blocked hosts: www.example.com", response.body
+    assert_match 'config.hosts << "www.example.com"', response.body
+    assert_no_match "<!DOCTYPE html>", response.body
+  end
+
+  test "applies the request's CSP nonce to the debug page" do
+    @app = build_app(%w(only.com))
+    nonce = "iyhD0Yc0W+c="
+
+    get "/", env: {
+      "action_dispatch.show_detailed_exceptions" => true,
+      "action_dispatch.content_security_policy_nonce_generator" => ->(_) { nonce }
+    }
+
+    assert_response :forbidden
+    assert_dom %(meta[name="csp-nonce"][content="#{nonce}"])
+    assert_dom %(style[nonce="#{nonce}"])
+    assert_dom %(script[nonce="#{nonce}"])
+  end
+
   test "allows all requests if hosts is empty" do
     @app = build_app(nil)
 
@@ -563,7 +600,7 @@ class HostAuthorizationTest < ActionDispatch::IntegrationTest
       app = ActionDispatch::HostAuthorization.new(app, hosts, exclude: exclude, response_app: response_app)
 
       if lint
-        Rack::Lint.new(app)
+        app = Rack::Lint.new(app)
       end
 
       app

@@ -100,9 +100,14 @@ module ActionDispatch
       private
         def response_body(request)
           return "" unless request.get_header("action_dispatch.show_detailed_exceptions")
+          return "" if request.raw_request_method == "HEAD"
 
-          template = DebugView.new(hosts: request.env["action_dispatch.blocked_hosts"])
-          template.render(template: "rescues/blocked_host", layout: "rescues/layout")
+          template = DebugView.new(request: request, hosts: request.env["action_dispatch.blocked_hosts"])
+          if request.xhr?
+            template.render(template: "rescues/blocked_host", layout: false, formats: [:text])
+          else
+            template.render(template: "rescues/blocked_host", layout: "rescues/layout")
+          end
         end
 
         def response(format, body)
