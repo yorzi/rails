@@ -127,6 +127,24 @@ class NormalizedAttributeTest < ActiveRecord::TestCase
     assert_includes NormalizedAircraft.where(name: [nil, "fly"]).to_sql, "IS NULL"
   end
 
+  test "queries array values normalized to nil with IS NULL" do
+    nameless = NormalizedAircraft.create!(name: "")
+    NormalizedAircraft.create!(name: "fly high")
+    aircraft = NormalizedAircraft.where(id: [@aircraft, nameless]).order(:id)
+
+    assert_equal [@aircraft, nameless], aircraft.where(name: ["", "fly high"]).to_a
+    assert_equal [nameless], aircraft.where(name: ["", " "]).to_a
+    assert_equal [@aircraft], aircraft.where.not(name: ["", " "]).to_a
+    assert_empty aircraft.where.not(name: ["", "fly high"]).to_a
+  end
+
+  test "does not treat values normalized out of range in an array as nil" do
+    relation = ScaledWheelsAircraft.where(wheels_count: [2**24, 2**25])
+
+    assert_not_includes relation.to_sql, "IS NULL"
+    assert_empty relation.to_a
+  end
+
   test "normalizes json attribute changed in place after loading from database" do
     admin_user = NormalizedAdminUser.find(NormalizedAdminUser.create!(json_options: { "FOO" => "bar" }).id)
     admin_user.json_options["BAZ"] = "qux" # change the attribute in place

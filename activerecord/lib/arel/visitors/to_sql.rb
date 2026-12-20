@@ -544,15 +544,19 @@ module Arel # :nodoc: all
         def visit_Arel_Nodes_HomogeneousIn(o, collector)
           collector.preparable = false
 
-          visit o.left, collector
+          values = o.casted_values
+          has_nil = values.compact! && o.match_nulls
 
-          if o.type == :in
-            collector << " IN ("
-          else
-            collector << " NOT IN ("
+          if has_nil
+            collector << "(" unless values.empty?
+            visit o.left, collector
+            collector << (o.type == :in ? " IS NULL" : " IS NOT NULL")
+            return collector if values.empty?
+            collector << (o.type == :in ? " OR " : " AND ")
           end
 
-          values = o.casted_values
+          visit o.left, collector
+          collector << (o.type == :in ? " IN (" : " NOT IN (")
 
           if values.empty?
             collector << @connection.quote(nil)
@@ -566,7 +570,7 @@ module Arel # :nodoc: all
             collector.add_binds(values, o.proc_for_binds, &bind_block)
           end
 
-          collector << ")"
+          collector << (has_nil ? "))" : ")")
         end
 
         def visit_Arel_SelectManager(o, collector)
