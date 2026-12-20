@@ -1,3 +1,9 @@
+*   Ignore comments in `.railsrc` when running `rails plugin new`.
+    Running the command without a path now shows help even when
+    `.railsrc` contains generator options.
+
+    *Andy Wang*
+
 *   Apply the `shared` section of `config/database.yml` to environments left empty.
 
     An environment with no value, such as `development:`, now gets the

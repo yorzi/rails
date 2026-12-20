@@ -29,6 +29,22 @@ class Rails::Command::PluginTest < ActiveSupport::TestCase
     assert_not_includes output, "--skip-collision-check"
   end
 
+  def test_plugin_new_without_path_shows_help_with_a_railsrc
+    app_file ".railsrc", "--mountable"
+
+    output = run_plugin_command("new", "--rc=#{app_path}/.railsrc", allow_failure: true)
+
+    assert_match "rails plugin new APP_PATH", output
+  end
+
+  def test_plugin_new_ignores_comments_in_railsrc
+    app_file ".railsrc", "# Defaults\n--mountable # Engine\n--template=example.rb#v1\n"
+
+    assert_plugin_generator_called_with("my_plugin", "--mountable", "--template=example.rb#v1", "--pretend") do
+      invoke_plugin_command("new", "my_plugin", "--rc=#{app_path}/.railsrc", "--pretend")
+    end
+  end
+
   def test_plugin_new_with_mountable_option
     assert_plugin_generator_called_with("my_plugin", "--mountable", "--pretend") do
       invoke_plugin_command("new", "my_plugin", "--mountable", "--pretend")

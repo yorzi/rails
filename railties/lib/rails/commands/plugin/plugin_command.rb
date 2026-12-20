@@ -31,12 +31,13 @@ module Rails
           plugin_args << "--help"
         end
 
+        return help if plugin_args.empty?
 
         unless options.key?("no_rc") # Thor's not so indifferent access hash.
           railsrc = File.expand_path(options[:rc])
 
           if File.exist?(railsrc)
-            extra_args = File.read(railsrc).split(/\n+/).flat_map(&:split)
+            extra_args = File.readlines(railsrc).flat_map { |line| line.split.take_while { |arg| !arg.start_with?("#") } }
             say "Using #{extra_args.join(" ")} from #{railsrc}"
             plugin_args.insert(1, *extra_args)
           end
