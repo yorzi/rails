@@ -133,6 +133,7 @@ module Rails
         set_application_directory!
         prepare_restart
 
+        ENV["RAILS_ENV"] = environment if environment_specified?
         Rails::Server.new(server_options).tap do |server|
           # Require application after server sets environment to propagate
           # the --environment option.

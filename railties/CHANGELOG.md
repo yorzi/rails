@@ -1,3 +1,9 @@
+*   Honor an explicit `bin/rails server -e` or `--environment` even when
+    `RAILS_ENV` is set. Previously the server could use options for one
+    environment while loading the application in another.
+
+    *Andy Wang*
+
 *   Apply the `shared` section of `config/database.yml` to environments left empty.
 
     An environment with no value, such as `development:`, now gets the

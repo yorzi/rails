@@ -94,6 +94,22 @@ class Rails::Command::ServerTest < ActiveSupport::TestCase
     end
   end
 
+  def test_explicit_environment_overrides_rails_env_before_loading_the_application
+    build_app
+    add_to_config 'puts "Loading in #{Rails.env}"'
+
+    with_rails_env "development" do
+      assert_includes rails("server", "-e", "test", "-u", "nonexistent"), "Loading in test"
+    end
+
+    with_rails_env "production" do
+      assert_includes rails("server", "--environment=dev", "-u", "nonexistent"), "Loading in development"
+      assert_includes rails("server", "-u", "nonexistent"), "Loading in production"
+    end
+  ensure
+    teardown_app
+  end
+
   def test_environment_with_rack_env
     with_rails_env nil do
       with_rack_env "production" do
