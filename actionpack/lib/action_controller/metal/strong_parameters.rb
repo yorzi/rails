@@ -1197,7 +1197,7 @@ module ActionController
       end
     end
 
-    # Returns parameter value for the given `key` separated by `delimiter`.
+    # Splits the value of `key` by `delimiter`. Returns `nil` if the key is missing or its value is not a string.
     #
     #     params = ActionController::Parameters.new(id: "1_123", tags: "ruby,rails")
     #     params.extract_value(:id) # => ["1", "123"]
@@ -1210,7 +1210,8 @@ module ActionController
     #     params = ActionController::Parameters.new(tags: "ruby,rails,,web")
     #     params.extract_value(:tags, delimiter: ",") # => ["ruby", "rails", "", "web"]
     def extract_value(key, delimiter: "_")
-      @parameters[key]&.split(delimiter, -1)
+      value = @parameters[key]
+      value.split(delimiter, -1) if value.is_a?(String)
     end
 
     protected

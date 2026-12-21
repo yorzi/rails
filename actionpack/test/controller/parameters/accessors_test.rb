@@ -551,4 +551,18 @@ class ParametersAccessorsTest < ActiveSupport::TestCase
     assert_equal(["", "ruby", "", "rails", ""], params.extract_value(:blank_tags, delimiter: ","))
     assert_nil(params.extract_value(:non_existent_key))
   end
+
+  test "#extract_value returns nil for non-string values" do
+    params = ActionController::Parameters.new(
+      tags: ["ruby", "rails"],
+      filter: { name: "David" },
+      id: 123,
+      active: false
+    )
+
+    assert_nil(params.extract_value(:tags, delimiter: ","))
+    assert_nil(params.extract_value(:filter))
+    assert_nil(params.extract_value(:id))
+    assert_nil(params.extract_value(:active))
+  end
 end
