@@ -120,7 +120,7 @@ module ActionController
     class TestController < ActionController::Base
       include ActionController::Live
 
-      attr_accessor :latch, :tc, :error_latch
+      attr_accessor :latch, :tc, :error_latch, :tagged_logger, :cleanup_latch, :cleanup_done_latch
 
       def self.controller_path
         "test"
@@ -142,6 +142,19 @@ module ActionController
         ActiveSupport.event_reporter.set_context(set_in_action: true)
         response.stream.write({ context: context, tags: tags }.to_json)
         response.stream.close
+      end
+
+      def tagged_stream
+        tagged_logger.tagged("stream") do
+          tagged_logger.info "streaming"
+          response.stream.write "event"
+        ensure
+          response.stream.close
+          cleanup_latch.wait
+          tagged_logger.info "cleanup"
+        end
+      ensure
+        cleanup_done_latch.count_down
       end
 
       def write_lines
@@ -403,6 +416,38 @@ module ActionController
       assert_equal({ "context" => { "user_id" => "bob" }, "tags" => {} }, JSON.parse(@response.body))
     ensure
       reporter.clear_context
+    end
+
+    def test_tagged_logging_does_not_leak_tags_between_live_and_request_threads
+      output = StringIO.new
+      logger = ActiveSupport::TaggedLogging.logger(output)
+      cleanup_latch = Concurrent::CountDownLatch.new
+      cleanup_done_latch = Concurrent::CountDownLatch.new
+
+      @controller.tagged_logger = logger
+      @controller.cleanup_latch = cleanup_latch
+      @controller.cleanup_done_latch = cleanup_done_latch
+
+      logger.tagged("req-1") do
+        get :tagged_stream
+        assert_equal "event", @response.body
+      end
+
+      logger.tagged("req-2") do
+        cleanup_latch.count_down
+        assert cleanup_done_latch.wait(5)
+        logger.info "next"
+      end
+
+      logger.info "after"
+
+      assert_equal(
+        "[req-1] [stream] streaming\n[req-1] [stream] cleanup\n[req-2] next\nafter\n",
+        output.string
+      )
+    ensure
+      cleanup_latch&.count_down
+      cleanup_done_latch&.wait(5)
     end
 
     def test_write_lines_to_stream

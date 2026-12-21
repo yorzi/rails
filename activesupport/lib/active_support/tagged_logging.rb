@@ -39,28 +39,40 @@ module ActiveSupport
       end
 
       def tagged(*tags)
-        pushed_count = tag_stack.push_tags(tags).size
+        pushed_count = push_tags(*tags).size
         yield self
       ensure
         pop_tags(pushed_count)
       end
 
       def push_tags(*tags)
-        tag_stack.push_tags(tags)
+        new_stack = tag_stack.dup
+        pushed = new_stack.push_tags(tags)
+        self.tag_stack = new_stack
+        pushed
       end
 
       def pop_tags(count = 1)
-        tag_stack.pop_tags(count)
+        new_stack = tag_stack.dup
+        popped = new_stack.pop_tags(count)
+        self.tag_stack = new_stack
+        popped
       end
 
       def clear_tags!
-        tag_stack.clear
+        self.tag_stack = TagStack.new
+        []
       end
 
       def tag_stack
         # We use our object ID here to avoid conflicting with other instances
         @thread_key ||= "activesupport_tagged_logging_tags:#{object_id}"
         IsolatedExecutionState[@thread_key] ||= TagStack.new
+      end
+
+      def tag_stack=(stack)
+        @thread_key ||= "activesupport_tagged_logging_tags:#{object_id}"
+        IsolatedExecutionState[@thread_key] = stack
       end
 
       def current_tags
@@ -83,6 +95,11 @@ module ActiveSupport
       def initialize
         @tags = []
         @tags_string = nil
+      end
+
+      def initialize_copy(other)
+        super
+        @tags = @tags.dup
       end
 
       def push_tags(tags)

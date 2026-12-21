@@ -134,6 +134,90 @@ class TaggedLoggingTest < ActiveSupport::TestCase
     assert_equal "[FLUSHED]\nCool story\n", @output.string
   end
 
+  test "a thread sharing the execution state pushes and pops its own tags" do
+    pushed = Queue.new
+    parent_popped = Queue.new
+    child_done = Queue.new
+
+    thread = @logger.tagged("request-1") do
+      context = ActiveSupport::IsolatedExecutionState.context
+      Thread.new do
+        ActiveSupport::IsolatedExecutionState.share_with(context) do
+          @logger.tagged("live") do
+            @logger.info "streaming"
+            pushed << true
+            parent_popped.pop
+            @logger.info "cleanup"
+          end
+          @logger.info "after-live"
+          child_done << true
+        end
+      end.tap { pushed.pop }
+    end
+
+    @logger.tagged("request-2") do
+      parent_popped << true
+      child_done.pop
+      @logger.info "next"
+    end
+
+    thread.join
+    @logger.info "after"
+
+    assert_equal(
+      "[request-1] [live] streaming\n[request-1] [live] cleanup\n[request-1] after-live\n[request-2] next\nafter\n",
+      @output.string
+    )
+  end
+
+  test "leaving a tagged block does not change the tags of a thread sharing the execution state" do
+    shared = Queue.new
+    parent_left = Queue.new
+
+    thread = @logger.tagged("request-1") do
+      context = ActiveSupport::IsolatedExecutionState.context
+      Thread.new do
+        ActiveSupport::IsolatedExecutionState.share_with(context) do
+          shared << true
+          parent_left.pop
+          @logger.info "streaming"
+        end
+      end.tap { shared.pop }
+    end
+
+    @logger.tagged("request-2") do
+      parent_left << true
+      thread.join
+      @logger.info "next"
+    end
+
+    assert_equal "[request-1] streaming\n[request-2] next\n", @output.string
+  end
+
+  test "clearing tags does not affect a thread sharing the execution state" do
+    shared = Queue.new
+    cleared = Queue.new
+
+    thread = @logger.tagged("request") do
+      context = ActiveSupport::IsolatedExecutionState.context
+      Thread.new do
+        ActiveSupport::IsolatedExecutionState.share_with(context) do
+          shared << true
+          cleared.pop
+          @logger.info "streaming"
+        end
+      end.tap { shared.pop }
+    ensure
+      @logger.clear_tags!
+    end
+
+    cleared << true
+    thread.join
+    @logger.info "after"
+
+    assert_equal "[request] streaming\nafter\n", @output.string
+  end
+
   test "mixed levels of tagging" do
     @logger.tagged("BCX") do
       @logger.tagged("Jason") { @logger.info "Funky time" }
@@ -149,6 +233,17 @@ class TaggedLoggingTest < ActiveSupport::TestCase
 
     @logger.tagged("BCX") { @logger.info "Funky time" }
     assert_equal "[BCX] Funky time\n", @output.string
+  end
+
+  test "frozen formatter can push, pop, and clear tags" do
+    @logger.formatter.freeze
+    @logger.tagged("BCX") do
+      @logger.info "tagged"
+      @logger.clear_tags!
+      @logger.info "cleared"
+    end
+
+    assert_equal "[BCX] tagged\ncleared\n", @output.string
   end
 end
 

@@ -1,3 +1,13 @@
+*   Stop `ActiveSupport::TaggedLogging` from mutating a tag stack shared with
+    another thread.
+
+    `ActionController::Live` shares the request thread's execution state with
+    the streaming thread, so both threads used to push to and pop from the same
+    tag stack. Pushing, popping, or clearing tags now replaces the stack with a
+    copy instead of modifying it in place.
+
+    *Andy Wang*
+
 *   Fix `TimeWithZone#strftime` dropping repeated `%Z` directives.
 
     For example, `strftime("%Z%Z")` on an Eastern Standard Time value now
