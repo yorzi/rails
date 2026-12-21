@@ -153,6 +153,50 @@ class QueryLogsTest < ActiveRecord::TestCase
     end
   end
 
+  def test_resets_cache_when_the_execution_context_is_reset
+    ActiveRecord::QueryLogs.cache_query_log_tags = true
+    ActiveRecord::QueryLogs.tags = [ temporary_tag: ->(context) { context[:temporary] } ]
+
+    ActiveSupport::ExecutionContext.push
+    ActiveSupport::ExecutionContext[:temporary] = "first_unit_of_work"
+    assert_queries_match("SELECT 1 /*temporary_tag:first_unit_of_work*/") do
+      ActiveRecord::Base.lease_connection.execute "SELECT 1"
+    end
+    ActiveSupport::ExecutionContext.pop
+
+    ActiveSupport::ExecutionContext.push
+    assert_no_queries_match(/first_unit_of_work/) do
+      ActiveRecord::Base.lease_connection.execute "SELECT 1"
+    end
+  ensure
+    ActiveSupport::ExecutionContext.pop
+  end
+
+  def test_resets_cache_when_nested_execution_context_is_pushed_and_popped
+    ActiveSupport::ExecutionContext.with(nestable: true) do
+      ActiveRecord::QueryLogs.cache_query_log_tags = true
+      ActiveRecord::QueryLogs.tags = [ temporary_tag: ->(context) { context[:temporary] } ]
+
+      ActiveSupport::ExecutionContext.push
+      ActiveSupport::ExecutionContext[:temporary] = "outer"
+      assert_queries_match("SELECT 1 /*temporary_tag:outer*/") do
+        ActiveRecord::Base.lease_connection.execute "SELECT 1"
+      end
+
+      ActiveSupport::ExecutionContext.push
+      assert_no_queries_match(/outer/) do
+        ActiveRecord::Base.lease_connection.execute "SELECT 1"
+      end
+      ActiveSupport::ExecutionContext.pop
+
+      assert_queries_match("SELECT 1 /*temporary_tag:outer*/") do
+        ActiveRecord::Base.lease_connection.execute "SELECT 1"
+      end
+    ensure
+      ActiveSupport::ExecutionContext.pop
+    end
+  end
+
   def test_default_tag_behavior
     ActiveRecord::QueryLogs.tags = [:application, :foo]
     ActiveSupport::ExecutionContext.set(foo: "bar") do

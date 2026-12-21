@@ -278,6 +278,26 @@ module ApplicationTests
       assert_not_equal first_tags, second_tags
     end
 
+    test "query cache is cleared between requests before a controller runs" do
+      add_to_config "config.active_record.query_log_tags_enabled = true"
+      add_to_config "config.active_record.cache_query_log_tags = true"
+
+      app_file "config/routes.rb", <<-RUBY
+        Rails.application.routes.draw do
+          get "/", to: "users#index"
+          get "/rack_endpoint", to: ->(env) { [200, {}, [ActiveRecord::QueryLogs.call("SELECT 1", Pet.connection)]] }
+        end
+      RUBY
+
+      boot_app
+
+      get "/", {}, { "HTTPS" => "on" }
+      assert_includes last_response.body, "controller='users'"
+
+      get "/rack_endpoint", {}, { "HTTPS" => "on" }
+      assert_not_includes last_response.body, "controller='users'"
+    end
+
     test "query cache is cleared between job executions" do
       add_to_config "config.active_record.query_log_tags_enabled = true"
       add_to_config "config.active_record.cache_query_log_tags = true"

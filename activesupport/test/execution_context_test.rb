@@ -74,4 +74,34 @@ class ExecutionContextTest < ActiveSupport::TestCase
       assert_ractor_shareable ActiveSupport::ExecutionContext.after_change_callbacks
     end
   end
+
+  test "after_change callbacks run on #push, #pop, #clear, and #flush" do
+    calls = 0
+
+    ActiveSupport::ExecutionContext.with(after_change_callbacks: [].freeze, nestable: false) do
+      ActiveSupport::ExecutionContext.after_change { calls += 1 }
+
+      ActiveSupport::ExecutionContext.clear
+      assert_equal 1, calls
+
+      ActiveSupport::ExecutionContext.push
+      assert_equal 2, calls
+
+      ActiveSupport::ExecutionContext.pop
+      assert_equal 3, calls
+    end
+
+    ActiveSupport::ExecutionContext.with(after_change_callbacks: [].freeze, nestable: true) do
+      ActiveSupport::ExecutionContext.after_change { calls += 1 }
+
+      ActiveSupport::ExecutionContext.push
+      assert_equal 4, calls
+
+      ActiveSupport::ExecutionContext.flush
+      assert_equal 5, calls
+
+      ActiveSupport::ExecutionContext.pop
+      assert_equal 6, calls
+    end
+  end
 end

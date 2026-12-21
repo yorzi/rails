@@ -87,6 +87,7 @@ module ActiveSupport
       def push
         if @nestable
           record.push
+          @after_change_callbacks.each(&:call)
         else
           clear
         end
@@ -96,6 +97,7 @@ module ActiveSupport
       def pop
         if @nestable
           record.pop
+          @after_change_callbacks.each(&:call)
         else
           clear
         end
@@ -104,10 +106,12 @@ module ActiveSupport
 
       def clear
         IsolatedExecutionState[:active_support_execution_context] = nil
+        @after_change_callbacks.each(&:call)
       end
 
       def flush
         record.flush
+        @after_change_callbacks.each(&:call)
       end
 
       def current_attributes_instances
