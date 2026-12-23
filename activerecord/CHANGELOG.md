@@ -1,3 +1,12 @@
+*   Preserve missing attributes when caching a partially selected record.
+
+    After a Marshal or MessagePack round trip, reading an unselected column
+    now raises `ActiveModel::MissingAttributeError` as it does before caching.
+    Previously, the column appeared to contain `nil` or a serialized default
+    that could overwrite the stored value on save.
+
+    *Andy Wang*
+
 *   Apply `normalizes` to store accessors.
 
     A store key takes `normalizes` the way an attribute does, as long as the

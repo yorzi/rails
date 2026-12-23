@@ -86,7 +86,7 @@ module ActiveRecord
       def build_entry(record)
         [
           ActiveSupport::MessagePack::Extensions.dump_class(record.class),
-          record.attributes_for_database,
+          Marshalling.attributes_for_dump(record),
           record.new_record?
         ]
       end

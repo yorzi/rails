@@ -16,11 +16,16 @@ module ActiveRecord
         end
         @format_version = version
       end
+
+      def attributes_for_dump(record) # :nodoc:
+        names = record.attribute_names
+        record.attributes_for_database.slice(*names)
+      end
     end
 
     module Methods
       def _marshal_dump_7_1
-        payload = [attributes_for_database, new_record?]
+        payload = [Marshalling.attributes_for_dump(self), new_record?]
 
         cached_associations = self.class.reflect_on_all_associations.select do |reflection|
           if association_cached?(reflection.name)

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "cases/helper"
+require "models/admin"
+require "models/admin/user"
 require "models/topic"
 require "models/reply"
 
@@ -55,6 +57,28 @@ class MarshalSerializationTest < ActiveRecord::TestCase
     topic.replies.each do |reply|
       assert_same topic, reply.topic
     end
+  end
+
+  def test_unselected_columns_are_still_missing_after_a_roundtrip
+    topic = Topic.select(:id, :title, :parent_id).find(1)
+    topic = Marshal.load(Marshal.dump(topic))
+
+    assert_equal "The First Topic", topic.title
+    assert_nil topic.parent_id
+    assert_not topic.has_attribute?(:content)
+    assert_raises(ActiveModel::MissingAttributeError) { topic.content }
+  end
+
+  def test_unselected_serialized_column_cannot_be_overwritten_by_mutating_its_default
+    user = Admin::User.create!(preferences: { "theme" => "dark" })
+    partial = Admin::User.select(:id).find(user.id)
+    restored = Marshal.load(Marshal.dump(partial))
+
+    assert_raises(ActiveModel::MissingAttributeError) do
+      restored.preferences["lang"] = "fr"
+      restored.save!
+    end
+    assert_equal({ "theme" => "dark" }, user.reload.preferences)
   end
 
   private

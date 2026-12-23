@@ -63,6 +63,15 @@ class ActiveRecordMessagePackTest < ActiveRecord::TestCase
     end
   end
 
+  test "keeps unselected columns missing" do
+    post = Post.select(:id, "title AS headline").find(posts(:welcome).id)
+    post = roundtrip(post)
+
+    assert_equal posts(:welcome).title, post.headline
+    assert_not post.has_attribute?(:body)
+    assert_raises(ActiveModel::MissingAttributeError) { post.body }
+  end
+
   test "roundtrips binary attribute" do
     binary = Binary.new(data: Marshal.dump("data"))
     assert_equal binary.attributes, roundtrip(binary).attributes
