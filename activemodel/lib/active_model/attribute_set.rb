@@ -124,6 +124,12 @@ module ActiveModel
       attributes.transform_values(&:value_for_database)
     end
 
+    def initialized_values_for_database
+      hash = {}
+      attributes.each_pair { |name, attribute| hash[name] = attribute.value_for_database if attribute.initialized? }
+      hash
+    end
+
     def to_hash
       hash = {}
       attributes.each_pair { |name, attribute| hash[name] = attribute.value if attribute.initialized? }
@@ -412,6 +418,11 @@ module ActiveModel
       attributes_to_hash { |attribute| attribute.value_for_database }
     end
 
+    #: () -> Hash[String, untyped]
+    def initialized_values_for_database
+      attributes_to_hash(initialized_only: true) { |attribute| attribute.value_for_database }
+    end
+
     #: (String) ?{ (String) -> untyped } -> untyped
     def fetch_value(name, &block)
       index = index_for_name(name)
@@ -541,14 +552,15 @@ module ActiveModel
         super
       end
 
-      #: () { (ActiveModel::Attribute) -> untyped } -> Hash[String, untyped]
-      def attributes_to_hash
+      #: (?initialized_only: bool) { (ActiveModel::Attribute) -> untyped } -> Hash[String, untyped]
+      def attributes_to_hash(initialized_only: false)
         snapshot = materialize_attribute_slots&.dup
         hash = {}
         return hash unless snapshot
 
         indexes.each_key do |name|
           if attribute = snapshot[index_for_name(name)]
+            next if initialized_only && !attribute.initialized?
             hash[name] = yield(attribute)
           end
         end
@@ -883,6 +895,7 @@ module ActiveModel
     def values_for_database
       keys.index_with { |name| self[name].value_for_database }
     end
+    alias :initialized_values_for_database :values_for_database
 
     #: () -> Array[String]
     def accessed
