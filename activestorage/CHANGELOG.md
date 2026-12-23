@@ -1,3 +1,9 @@
+*   Keep the file saved in a transaction available when another assignment
+    is still pending at commit. Touching the record after a rollback also
+    leaves pending attachment removals in place for the next save.
+
+    *Andy Wang*
+
 *   Give each parallel test worker its own directory for Disk services.
 
     When tests run in parallel processes, each worker uses a subdirectory of the

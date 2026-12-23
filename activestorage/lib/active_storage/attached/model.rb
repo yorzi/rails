@@ -229,9 +229,9 @@ module ActiveStorage
 
         before_validation { attachment_changes[name.to_s]&.analyze }
 
-        after_save { attachment_changes[name.to_s]&.save }
+        after_save { save_attachment_change(name.to_s) }
 
-        after_commit(on: %i[ create update ]) { attachment_changes.delete(name.to_s).try(:upload) }
+        after_commit(on: %i[ create update ]) { commit_attachment_change(name.to_s) }
 
         reflection = ActiveRecord::Reflection.create(
           :has_one_attached,
@@ -373,9 +373,9 @@ module ActiveStorage
 
         before_validation { attachment_changes[name.to_s]&.analyze }
 
-        after_save { attachment_changes[name.to_s]&.save }
+        after_save { save_attachment_change(name.to_s) }
 
-        after_commit(on: %i[ create update ]) { attachment_changes.delete(name.to_s).try(:upload) }
+        after_commit(on: %i[ create update ]) { commit_attachment_change(name.to_s) }
 
         reflection = ActiveRecord::Reflection.create(
           :has_many_attached,
@@ -422,6 +422,7 @@ module ActiveStorage
       super
       @active_storage_attached = nil
       @attachment_changes = nil
+      @saved_attachment_changes = nil
     end
 
     def reload(*) # :nodoc:
@@ -436,5 +437,32 @@ module ActiveStorage
         became.attachment_changes = attachment_changes
       end
     end
+
+    private
+      def save_attachment_change(name)
+        if change = attachment_changes[name]
+          change.save
+          saved = (@saved_attachment_changes ||= {})[name] ||= []
+          saved << change
+          self.class.current_transaction.after_rollback { saved.pop }
+        end
+      end
+
+      def commit_attachment_change(name)
+        changes = @saved_attachment_changes&.delete(name)
+        return unless saved = changes&.last
+        return unless current = attachment_changes[name]
+
+        if current.equal?(saved)
+          attachment_changes.delete(name)
+        else
+          current.try(:pending_uploads)&.reject! { |upload| upload.blob.persisted? }
+        end
+
+        if saved.respond_to?(:blob)
+          saved = changes.find { |change| change.try(:blob) == saved.blob }
+        end
+        saved.try(:upload)
+      end
   end
 end

@@ -28,6 +28,8 @@ module ActiveStorage
       # The attachments are already committed, so one failed upload must not
       # keep the files after it out of the service.
       errors = pending_uploads.filter_map do |pending_upload|
+        next unless pending_upload.blob.persisted?
+
         pending_upload.upload
         nil
       rescue => error
