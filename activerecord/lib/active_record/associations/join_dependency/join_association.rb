@@ -50,9 +50,13 @@ module ActiveRecord
 
             lateral = lateral_join?(scope, table, alias_tracker)
 
+            owner_join = nil
             # A subquery's own `FROM` hides the table outside it, so the scope
             # reads its table unaliased there, the way its own SQL names it.
             if lateral && table.name != klass.table_name && !joins_table?(joins, klass.table_name)
+              if !reflection.through_reflection? && foreign_table.name == klass.table_name
+                foreign_table, owner_join = project_owner_keys(reflection, foreign_table, foreign_klass, alias_tracker, join_type)
+              end
               scope = reflection.join_scope(klass.arel_table, foreign_table, foreign_klass)
             end
 
@@ -100,6 +104,7 @@ module ActiveRecord
                 Arel::Nodes::TableAlias.new(Arel::Nodes::Lateral.new(scope.arel(aliases).ast), table.name),
                 Arel::Nodes::On.new(Arel::Nodes::True.new)
               )]
+              joins.unshift(owner_join) if owner_join
             else
               arel = scope.arel(aliases)
 
@@ -138,6 +143,16 @@ module ActiveRecord
         end
 
         private
+          # In a self-join the target's FROM would also hide the owner in the
+          # correlation predicate. Give the outer keys a name of their own.
+          def project_owner_keys(reflection, foreign_table, foreign_klass, alias_tracker, join_type)
+            owner_keys = alias_tracker.aliased_table_for(foreign_klass.arel_table, "__owner_keys") { "__owner_keys" }
+            columns = reflection.association_route_for_join(foreign_klass).origin_key
+            projection = Arel::SelectManager.new.project(*columns.map { |column| foreign_table[column] })
+            table = Arel::Nodes::TableAlias.new(projection.lateral, owner_keys.name)
+            [owner_keys, join_type.new(table, Arel::Nodes::On.new(Arel::Nodes::True.new))]
+          end
+
           # Whether a join already built reads a table of this name, which the
           # subquery takes in, and so cannot read under that name itself.
           def joins_table?(joins, name)

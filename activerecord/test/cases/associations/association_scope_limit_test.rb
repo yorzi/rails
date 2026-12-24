@@ -25,6 +25,16 @@ class AssociationScopeLimitTest < ActiveRecord::TestCase
     end
   end
 
+  class ThreadComment < ActiveRecord::Base
+    self.table_name = "comments"
+    self.inheritance_column = nil
+
+    has_many :latest_replies, -> { where("comments.body = 'Reply'").order("comments.id DESC").limit(1) },
+      class_name: name, foreign_key: :parent_id, limits_per_record: true
+    has_many :latest_matching_replies, -> { where(body: "Reply").order(id: :desc).limit(1) },
+      class_name: name, foreign_key: :parent_id, limits_per_record: true
+  end
+
   class ThroughSourcePost < ActiveRecord::Base
     self.table_name = "posts"
     self.inheritance_column = nil
@@ -240,6 +250,22 @@ class AssociationScopeLimitTest < ActiveRecord::TestCase
 
       authors.each do |author|
         assert_equal klass.find(author.id).top_comments.to_a, author.top_comments
+      end
+    end
+
+    [:latest_replies, :latest_matching_replies].each do |association|
+      define_method("test_limited_self_join_with_#{association}") do
+        parent, empty = Array.new(2) { ThreadComment.create!(body: "Parent", post_id: 1) }
+        reply = ThreadComment.create!(body: "Reply", parent_id: parent.id, post_id: 1)
+        ThreadComment.create!(body: "Other", parent_id: parent.id, post_id: 1)
+
+        owners = ThreadComment.where(id: [parent.id, empty.id]).order("comments.id")
+        expected = [[reply.id], []]
+        assert_equal expected, owners.map { |owner| owner.public_send(association).map(&:id) }
+        loaded = owners.eager_load(association).to_a
+        loaded.each { |owner| assert_predicate owner.association(association), :loaded? }
+        assert_equal expected, loaded.map { |owner| owner.public_send(association).map(&:id) }
+        assert_equal [parent.id], owners.joins(association).pluck("comments.id")
       end
     end
 
