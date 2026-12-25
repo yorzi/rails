@@ -72,14 +72,21 @@ module ActionMailbox
         params.require("body-mime").tap do |raw_email|
           raise MalformedEmailError unless raw_email.is_a?(String)
 
-          raw_email.prepend("X-Original-To: ", recipient, "\n") if params.key?(:recipient)
+          if (original_recipient = recipient)
+            raw_email.prepend("X-Original-To: ", original_recipient.b, "\n")
+          end
         end
       end
 
       def recipient
-        params.require(:recipient).tap do |recipient|
-          raise MalformedRecipientError unless recipient.is_a?(String)
-        end
+        return unless params.key?(:recipient)
+
+        value = params[:recipient]
+        return if value.nil? || value == ""
+
+        raise MalformedRecipientError unless value.is_a?(String)
+
+        value
       end
 
       def authenticate

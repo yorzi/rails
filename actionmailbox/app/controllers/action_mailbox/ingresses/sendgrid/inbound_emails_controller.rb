@@ -74,7 +74,7 @@ module ActionMailbox
         params.require(:email).tap do |raw_email|
           raise MalformedEmailError unless raw_email.is_a?(String)
 
-          envelope_recipients.each { |to| raw_email.prepend("X-Original-To: ", to, "\n") } if params.key?(:envelope)
+          envelope_recipients.each { |to| raw_email.prepend("X-Original-To: ", to.b, "\n") } if params.key?(:envelope)
         end
       end
 

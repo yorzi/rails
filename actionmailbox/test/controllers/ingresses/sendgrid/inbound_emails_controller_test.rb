@@ -47,6 +47,21 @@ class ActionMailbox::Ingresses::Sendgrid::InboundEmailsControllerTest < ActionDi
     assert_equal "replies@example.com", mail.header["X-Original-To"].decoded
   end
 
+  test "add non-ASCII X-Original-To to non UTF-8 email from Sendgrid" do
+    assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
+      post rails_sendgrid_inbound_emails_url,
+        headers: { authorization: credentials }, params: {
+          email: file_fixture("../files/invalid_utf.eml").read,
+          envelope: "{\"to\":[\"josé@example.com\"],\"from\":\"jason@37signals.com\"}",
+        }
+    end
+
+    assert_response :no_content
+
+    inbound_email = ActionMailbox::InboundEmail.last
+    assert inbound_email.raw_email.download.start_with?("X-Original-To: josé@example.com\n".b)
+  end
+
   test "rejecting an inbound email from Sendgrid with envelope missing to recipients" do
     assert_rejects_malformed_envelope "{\"from\":\"jason@37signals.com\"}"
   end

@@ -79,14 +79,21 @@ module ActionMailbox
         params.require("RawEmail").tap do |raw_email|
           raise MalformedEmailError unless raw_email.is_a?(String)
 
-          raw_email.prepend("X-Original-To: ", original_recipient, "\n") if params.key?("OriginalRecipient")
+          if (recipient = original_recipient)
+            raw_email.prepend("X-Original-To: ", recipient.b, "\n")
+          end
         end
       end
 
       def original_recipient
-        params.require("OriginalRecipient").tap do |original_recipient|
-          raise MalformedOriginalRecipientError unless original_recipient.is_a?(String)
-        end
+        return unless params.key?("OriginalRecipient")
+
+        recipient = params["OriginalRecipient"]
+        return if recipient.nil? || recipient == ""
+
+        raise MalformedOriginalRecipientError unless recipient.is_a?(String)
+
+        recipient
       end
   end
 end
