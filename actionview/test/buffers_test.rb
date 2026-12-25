@@ -21,10 +21,11 @@ module SharedBufferTests
     test_case.test "#safe_expr_append= bypasses HTML safety, stringifies values, and ignores nil" do
       @buffer.safe_expr_append = "<p>This is fine</p>"
       @buffer.safe_expr_append = 42
-      @buffer.safe_expr_append = nil
+      assert_same @buffer, @buffer.public_send(:safe_expr_append=, false)
+      assert_same @buffer, @buffer.public_send(:safe_expr_append=, nil)
       assert_predicate @buffer, :html_safe?
       assert_predicate output, :html_safe?
-      assert_equal "<p>This is fine</p>42", output
+      assert_equal "<p>This is fine</p>42false", output
     end
 
     test_case.test "#raw allow to bypass HTML escaping" do
@@ -87,14 +88,13 @@ class TestStreamingBuffer < ActiveSupport::TestCase
   include SharedBufferTests
 
   setup do
-    @chunks = []
     @raw_buffer = +""
-    @buffer = ActionView::StreamingBuffer.new(->(chunk) { @chunks << chunk; @raw_buffer << chunk })
+    @buffer = ActionView::StreamingBuffer.new(@raw_buffer.method(:<<))
   end
 
   test "#safe_expr_append= does not emit a chunk for nil" do
-    @buffer.safe_expr_append = nil
-    assert_empty @chunks
+    buffer = ActionView::StreamingBuffer.new(->(_) { flunk "Unexpected chunk for nil" })
+    assert_same buffer, buffer.public_send(:safe_expr_append=, nil)
   end
 
   private

@@ -113,15 +113,12 @@ class FiberedTest < SetupFiberedBase
 
   def test_render_with_streaming_and_raw_erb_output_in_layout
     resolver = ActionView::FixtureResolver.new(
-      "layouts/raw_output.html.erb" => "<%== '<b>' %><%= yield %><%== nil %><%== '</b>' %>",
+      "layouts/raw_output.html.erb" => "<%== '<b>' %><%= '<tag>' %><%= yield %><%== nil %><%== '</b>' %>",
       "test/body.html.erb" => "Hello"
     )
-    view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
-    body = view.view_renderer.render_body(view, template: "test/body", layout: "layouts/raw_output")
-    output = +""
-    body.each { |piece| output << piece }
+    @view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
 
-    assert_equal "<b>Hello</b>", output
+    assert_equal "<b>&lt;tag&gt;Hello</b>", buffered_render(template: "test/body", layout: "layouts/raw_output")
   end
 
   def test_render_with_streaming_and_text_template
@@ -129,13 +126,10 @@ class FiberedTest < SetupFiberedBase
       "layouts/plain.text.erb" => "Header: <%= '<tag>' %>\n<%= yield %>",
       "test/body.text.erb" => "Body: <%= '<value>' %>"
     )
-    view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
-    view.lookup_context.formats = [:text]
-    body = view.view_renderer.render_body(view, template: "test/body", layout: "layouts/plain")
-    output = +""
-    body.each { |piece| output << piece }
+    @view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
+    @view.lookup_context.formats = [:text]
 
-    assert_equal "Header: <tag>\nBody: <value>", output
+    assert_equal "Header: <tag>\nBody: <value>", buffered_render(template: "test/body", layout: "layouts/plain")
   end
 end
 
