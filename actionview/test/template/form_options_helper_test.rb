@@ -487,21 +487,20 @@ class FormOptionsHelperTest < ActionView::TestCase
   end
 
   def test_grouped_options_for_select_with_hash_of_hashes
+    groups = { "Status" => { "disabled" => "0", "label" => "1" } }
+
     assert_dom_equal(
-      "<optgroup label=\"North America\"><option value=\"US\">United States</option>\n<option value=\"CA\">Canada</option></optgroup><optgroup label=\"Status\"><option value=\"0\">disabled</option></optgroup>",
-      grouped_options_for_select(
-        "North America" => { "United States" => "US", "Canada" => "CA" },
-        "Status" => { "disabled" => "0" }
-      )
+      %(<optgroup label="Status"><option value="0">disabled</option>\n<option selected="selected" value="1">label</option></optgroup>),
+      grouped_options_for_select(groups, "1")
     )
   end
 
   def test_grouped_options_for_select_with_hash_options_and_html_attributes
+    groups = [["Team", { "class" => "a" }, { class: "group", data: { id: 1 } }]]
+
     assert_dom_equal(
-      "<optgroup label=\"North America\" data-foo=\"bar\"><option value=\"US\">United States</option>\n<option value=\"CA\">Canada</option></optgroup>",
-      grouped_options_for_select([
-        ["North America", { "United States" => "US", "Canada" => "CA" }, { data: { foo: "bar" } }]
-      ])
+      %(<optgroup label="Team" class="group" data-id="1"><option value="a">class</option></optgroup>),
+      grouped_options_for_select(groups)
     )
   end
 

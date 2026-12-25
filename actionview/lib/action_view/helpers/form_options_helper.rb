@@ -537,8 +537,8 @@ module ActionView
       # ==== Parameters
       #
       # * +grouped_options+ - Accepts a nested array or hash of strings. The first value serves as the
-      #   <tt><optgroup></tt> label while the second value must be an array of options. The second value can be a
-      #   nested array of text-value pairs. See <tt>options_for_select</tt> for more info.
+      #   <tt><optgroup></tt> label. The second value holds the options as an array or a hash of
+      #   text-value pairs, as in #options_for_select.
       #    Ex. ["North America",[["United States","US"],["Canada","CA"]]]
       #   An optional third value can be provided as HTML attributes for the <tt>optgroup</tt>.
       #    Ex. ["North America",[["United States","US"],["Canada","CA"]], { disabled: "disabled" }]
