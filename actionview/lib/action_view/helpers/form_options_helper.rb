@@ -582,12 +582,12 @@ module ActionView
         end
 
         grouped_options.each do |container|
-          html_attributes = option_html_attributes(container)
-
           if divider
             label = divider
+            html_attributes = option_html_attributes(container)
           else
-            label, container = container
+            label, container, *rest = container
+            html_attributes = option_html_attributes(rest)
           end
 
           html_attributes = { label: label }.merge!(html_attributes)

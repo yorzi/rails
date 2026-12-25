@@ -486,6 +486,25 @@ class FormOptionsHelperTest < ActionView::TestCase
     )
   end
 
+  def test_grouped_options_for_select_with_hash_of_hashes
+    assert_dom_equal(
+      "<optgroup label=\"North America\"><option value=\"US\">United States</option>\n<option value=\"CA\">Canada</option></optgroup><optgroup label=\"Status\"><option value=\"0\">disabled</option></optgroup>",
+      grouped_options_for_select(
+        "North America" => { "United States" => "US", "Canada" => "CA" },
+        "Status" => { "disabled" => "0" }
+      )
+    )
+  end
+
+  def test_grouped_options_for_select_with_hash_options_and_html_attributes
+    assert_dom_equal(
+      "<optgroup label=\"North America\" data-foo=\"bar\"><option value=\"US\">United States</option>\n<option value=\"CA\">Canada</option></optgroup>",
+      grouped_options_for_select([
+        ["North America", { "United States" => "US", "Canada" => "CA" }, { data: { foo: "bar" } }]
+      ])
+    )
+  end
+
   def test_time_zone_options_no_params
     opts = time_zone_options_for_select
     assert_dom_equal "<option value=\"A\">A</option>\n" \
