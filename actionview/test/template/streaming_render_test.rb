@@ -110,6 +110,33 @@ class FiberedTest < SetupFiberedBase
     assert_equal "Yes, \n this works\n like a charm.",
       buffered_render(template: "test/streaming", layout: "layouts/streaming_with_capture")
   end
+
+  def test_render_with_streaming_and_raw_erb_output_in_layout
+    resolver = ActionView::FixtureResolver.new(
+      "layouts/raw_output.html.erb" => "<%== '<b>' %><%= yield %><%== nil %><%== '</b>' %>",
+      "test/body.html.erb" => "Hello"
+    )
+    view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
+    body = view.view_renderer.render_body(view, template: "test/body", layout: "layouts/raw_output")
+    output = +""
+    body.each { |piece| output << piece }
+
+    assert_equal "<b>Hello</b>", output
+  end
+
+  def test_render_with_streaming_and_text_template
+    resolver = ActionView::FixtureResolver.new(
+      "layouts/plain.text.erb" => "Header: <%= '<tag>' %>\n<%= yield %>",
+      "test/body.text.erb" => "Body: <%= '<value>' %>"
+    )
+    view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
+    view.lookup_context.formats = [:text]
+    body = view.view_renderer.render_body(view, template: "test/body", layout: "layouts/plain")
+    output = +""
+    body.each { |piece| output << piece }
+
+    assert_equal "Header: <tag>\nBody: <value>", output
+  end
 end
 
 class FiberedWithLocaleTest < SetupFiberedBase

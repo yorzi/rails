@@ -125,6 +125,12 @@ module ActionView
     end
     alias :safe_append= :safe_concat
 
+    def safe_expr_append=(val)
+      return self if val.nil?
+      @block.call(val.to_s)
+      self
+    end
+
     def capture
       buffer = +""
       old_block, @block = @block, ->(value) { buffer << value }
