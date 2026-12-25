@@ -86,14 +86,10 @@ module ActionMailbox
       end
 
       def original_recipient
-        return unless params.key?("OriginalRecipient")
-
         recipient = params["OriginalRecipient"]
-        return if recipient.nil? || recipient == ""
+        raise MalformedOriginalRecipientError unless recipient.nil? || recipient.is_a?(String)
 
-        raise MalformedOriginalRecipientError unless recipient.is_a?(String)
-
-        recipient
+        recipient.presence
       end
   end
 end

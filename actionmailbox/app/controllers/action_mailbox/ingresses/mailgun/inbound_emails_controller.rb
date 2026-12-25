@@ -79,14 +79,10 @@ module ActionMailbox
       end
 
       def recipient
-        return unless params.key?(:recipient)
+        recipient = params[:recipient]
+        raise MalformedRecipientError unless recipient.nil? || recipient.is_a?(String)
 
-        value = params[:recipient]
-        return if value.nil? || value == ""
-
-        raise MalformedRecipientError unless value.is_a?(String)
-
-        value
+        recipient.presence
       end
 
       def authenticate

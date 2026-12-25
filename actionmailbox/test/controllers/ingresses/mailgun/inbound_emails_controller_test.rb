@@ -83,49 +83,31 @@ class ActionMailbox::Ingresses::Mailgun::InboundEmailsControllerTest < ActionDis
     assert_response :no_content
 
     inbound_email = ActionMailbox::InboundEmail.last
-    assert inbound_email.raw_email.download.start_with?("X-Original-To: josé@example.com\n".b)
+    assert_equal "X-Original-To: josé@example.com\n".b + file_fixture("../files/invalid_utf.eml").binread, inbound_email.raw_email.download
+    assert_includes inbound_email.mail.recipients, "josé@example.com"
   end
 
-  test "receiving an inbound email from Mailgun with empty recipient" do
-    assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
-      travel_to "2018-10-09 15:15:00 EDT"
-      post rails_mailgun_inbound_emails_url, params: {
-        timestamp: 1539112500,
-        token: "7VwW7k6Ak7zcTwoSoNm7aTtbk1g67MKAnsYLfUB7PdszbgR5Xi",
-        signature: "ef24c5225322217bb065b80bb54eb4f9206d764e3e16abab07f0a64d1cf477cc",
-        "body-mime" => file_fixture("../files/welcome.eml").read,
-        recipient: ""
-      }, as: :json
+  { nil: nil, empty: "", whitespace: "   " }.each do |kind, recipient|
+    test "receiving an inbound email from Mailgun with #{kind} recipient" do
+      assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
+        travel_to "2018-10-09 15:15:00 EDT"
+        post rails_mailgun_inbound_emails_url, params: {
+          timestamp: 1539112500,
+          token: "7VwW7k6Ak7zcTwoSoNm7aTtbk1g67MKAnsYLfUB7PdszbgR5Xi",
+          signature: "ef24c5225322217bb065b80bb54eb4f9206d764e3e16abab07f0a64d1cf477cc",
+          "body-mime" => file_fixture("../files/welcome.eml").read,
+          recipient: recipient
+        }, as: :json
+      end
+
+      assert_response :no_content
+
+      assert_equal file_fixture("../files/welcome.eml").binread, ActionMailbox::InboundEmail.last.raw_email.download
     end
-
-    assert_response :no_content
-
-    inbound_email = ActionMailbox::InboundEmail.last
-    mail = Mail.from_source(inbound_email.raw_email.download)
-    assert_nil mail.header["X-Original-To"]
-  end
-
-  test "receiving an inbound email from Mailgun with nil recipient" do
-    assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
-      travel_to "2018-10-09 15:15:00 EDT"
-      post rails_mailgun_inbound_emails_url, params: {
-        timestamp: 1539112500,
-        token: "7VwW7k6Ak7zcTwoSoNm7aTtbk1g67MKAnsYLfUB7PdszbgR5Xi",
-        signature: "ef24c5225322217bb065b80bb54eb4f9206d764e3e16abab07f0a64d1cf477cc",
-        "body-mime" => file_fixture("../files/welcome.eml").read,
-        recipient: nil
-      }, as: :json
-    end
-
-    assert_response :no_content
-
-    inbound_email = ActionMailbox::InboundEmail.last
-    mail = Mail.from_source(inbound_email.raw_email.download)
-    assert_nil mail.header["X-Original-To"]
   end
 
   test "rejecting an inbound email from Mailgun with a malformed recipient" do
-    [ [ "replies@example.com" ], [] ].each do |recipient|
+    [ [ "replies@example.com" ], [], false ].each do |recipient|
       assert_no_difference -> { ActionMailbox::InboundEmail.count } do
         travel_to "2018-10-09 15:15:00 EDT"
         post rails_mailgun_inbound_emails_url, params: {

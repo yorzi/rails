@@ -59,7 +59,8 @@ class ActionMailbox::Ingresses::Sendgrid::InboundEmailsControllerTest < ActionDi
     assert_response :no_content
 
     inbound_email = ActionMailbox::InboundEmail.last
-    assert inbound_email.raw_email.download.start_with?("X-Original-To: josé@example.com\n".b)
+    assert_equal "X-Original-To: josé@example.com\n".b + file_fixture("../files/invalid_utf.eml").binread, inbound_email.raw_email.download
+    assert_includes inbound_email.mail.recipients, "josé@example.com"
   end
 
   test "rejecting an inbound email from Sendgrid with envelope missing to recipients" do

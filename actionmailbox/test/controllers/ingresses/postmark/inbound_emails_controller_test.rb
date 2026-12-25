@@ -47,55 +47,42 @@ class ActionMailbox::Ingresses::Postmark::InboundEmailsControllerTest < ActionDi
     assert_equal "thisguy@domain.abcd", mail.header["X-Original-To"].decoded
   end
 
-  test "add non-ASCII X-Original-To to non UTF-8 email from Postmark" do
+  test "add non-ASCII X-Original-To to a UTF-8 email from Postmark" do
+    source = "From: sender@example.com\r\nTo: replies@example.com\r\nMessage-ID: <test@example.com>\r\n\r\nCafé\r\n"
+
     assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
       post rails_postmark_inbound_emails_url,
         headers: { authorization: credentials }, params: {
-          RawEmail: file_fixture("../files/invalid_utf.eml").read,
+          RawEmail: source,
           OriginalRecipient: "josé@domain.abcd",
-        }
-    end
-
-    assert_response :no_content
-
-    inbound_email = ActionMailbox::InboundEmail.last
-    assert inbound_email.raw_email.download.start_with?("X-Original-To: josé@domain.abcd\n".b)
-  end
-
-  test "receiving an inbound email from Postmark with empty original recipient" do
-    assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
-      post rails_postmark_inbound_emails_url,
-        headers: { authorization: credentials }, params: {
-          RawEmail: file_fixture("../files/welcome.eml").read,
-          OriginalRecipient: "",
         }, as: :json
     end
 
     assert_response :no_content
 
     inbound_email = ActionMailbox::InboundEmail.last
-    mail = Mail.from_source(inbound_email.raw_email.download)
-    assert_nil mail.header["X-Original-To"]
+    assert_equal "X-Original-To: josé@domain.abcd\n".b + source.b, inbound_email.raw_email.download
+    assert_includes inbound_email.mail.recipients, "josé@domain.abcd"
   end
 
-  test "receiving an inbound email from Postmark with nil original recipient" do
-    assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
-      post rails_postmark_inbound_emails_url,
-        headers: { authorization: credentials }, params: {
-          RawEmail: file_fixture("../files/welcome.eml").read,
-          OriginalRecipient: nil,
-        }, as: :json
+  { nil: nil, empty: "", whitespace: "   " }.each do |kind, recipient|
+    test "receiving an inbound email from Postmark with #{kind} original recipient" do
+      assert_difference -> { ActionMailbox::InboundEmail.count }, +1 do
+        post rails_postmark_inbound_emails_url,
+          headers: { authorization: credentials }, params: {
+            RawEmail: file_fixture("../files/welcome.eml").read,
+            OriginalRecipient: recipient,
+          }, as: :json
+      end
+
+      assert_response :no_content
+
+      assert_equal file_fixture("../files/welcome.eml").binread, ActionMailbox::InboundEmail.last.raw_email.download
     end
-
-    assert_response :no_content
-
-    inbound_email = ActionMailbox::InboundEmail.last
-    mail = Mail.from_source(inbound_email.raw_email.download)
-    assert_nil mail.header["X-Original-To"]
   end
 
   test "rejecting an inbound email from Postmark with a malformed original recipient" do
-    [ [ "thisguy@domain.abcd" ], [] ].each do |original_recipient|
+    [ [ "thisguy@domain.abcd" ], [], false ].each do |original_recipient|
       assert_no_difference -> { ActionMailbox::InboundEmail.count } do
         post rails_postmark_inbound_emails_url,
           headers: { authorization: credentials }, params: {
