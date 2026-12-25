@@ -360,7 +360,7 @@ module ActionView # :nodoc:
           public_send_line = __LINE__ - 2
           frame = argument_error.backtrace_locations[1]
           if frame.path == __FILE__ && frame.lineno == public_send_line
-            raise StrictLocalsError.new(argument_error, @current_template)
+            raise StrictLocalsError.new(argument_error, template)
           end
           raise
         end
