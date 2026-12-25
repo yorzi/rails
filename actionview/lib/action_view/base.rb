@@ -358,8 +358,11 @@ module ActionView # :nodoc:
           public_send(method, locals, buffer, **locals, &block)
         rescue ArgumentError => argument_error
           public_send_line = __LINE__ - 2
-          frame = argument_error.backtrace_locations[1]
-          if frame.path == __FILE__ && frame.lineno == public_send_line
+          origin, frame = argument_error.backtrace_locations
+          if frame&.path == __FILE__ && frame.lineno == public_send_line
+            # Template#compile puts the method definition on line 0. An error on a
+            # positive template line came from executing the body.
+            raise if origin.path == template.identifier && origin.lineno > 0
             raise StrictLocalsError.new(argument_error, template)
           end
           raise

@@ -819,6 +819,49 @@ module RenderTestCases
       @view.render(template: "test/hello_world", layout: "layouts/render_partial_html")
   end
 
+  def test_render_partial_with_block_raises_strict_locals_error_for_missing_local
+    resolver = ActionView::FixtureResolver.new(
+      "test/_card.html.erb" => "<%# locals: (title:) %><div><%= title %><%= yield %></div>"
+    )
+    @view.lookup_context.prepend_view_paths([resolver])
+
+    error = assert_raises(ActionView::Template::Error) do
+      @view.render(layout: "test/card") { "Body" }
+    end
+
+    assert_instance_of ActionView::StrictLocalsError, error.cause
+    assert_includes error.message, "missing local: :title for /test/_card.html.erb"
+  end
+
+  def test_render_nested_partial_with_block_reports_partial_in_strict_locals_error
+    resolver = ActionView::FixtureResolver.new(
+      "test/outer.html.erb" => "<%= render('test/card', unknown: 1) { 'Body' } %>",
+      "test/_card.html.erb" => "<%# locals: () %><div><%= yield %></div>"
+    )
+    @view.lookup_context.prepend_view_paths([resolver])
+
+    error = assert_raises(ActionView::Template::Error) do
+      @view.render(template: "test/outer")
+    end
+
+    assert_instance_of ActionView::StrictLocalsError, error.cause
+    assert_includes error.message, "no locals accepted for /test/_card.html.erb"
+  end
+
+  def test_render_partial_with_block_preserves_argument_errors_raised_in_the_template
+    resolver = ActionView::FixtureResolver.new(
+      "test/_card.html.erb" => "<%# locals: () %><% raise ArgumentError, 'invalid card' %>"
+    )
+    @view.lookup_context.prepend_view_paths([resolver])
+
+    error = assert_raises(ActionView::Template::Error) do
+      @view.render(layout: "test/card") { "Body" }
+    end
+
+    assert_instance_of ArgumentError, error.cause
+    assert_equal "invalid card", error.message
+  end
+
   def test_render_layout_with_block_and_yield
     assert_equal %(Content from block!\n),
       @view.render(layout: "layouts/yield_only") { "Content from block!" }
@@ -862,35 +905,6 @@ module RenderTestCases
   def test_render_layout_with_a_nested_render_layout_call_using_block_with_render_content
     assert_equal %(Before (Foo!)\nBefore (Bar!)\n\n  Content from inside layout!\n\nAfterpartial with layout\n\nAfter),
       @view.render(partial: "test/partial_with_layout_block_content", layout: "test/layout_for_partial", locals: { name: "Foo!" })
-  end
-
-  def test_render_partial_with_block_raises_strict_locals_error_for_missing_local
-    resolver = ActionView::FixtureResolver.new(
-      "test/_card.html.erb" => "<%# locals: (title:) %><div><%= title %><%= yield %></div>"
-    )
-    view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
-
-    error = assert_raises(ActionView::Template::Error) do
-      view.render(layout: "test/card") { "Body" }
-    end
-
-    assert_instance_of ActionView::StrictLocalsError, error.cause
-    assert_match(/missing local: :title for \/test\/_card\.html\.erb/, error.message)
-  end
-
-  def test_render_nested_partial_with_block_reports_partial_in_strict_locals_error
-    resolver = ActionView::FixtureResolver.new(
-      "test/outer.html.erb" => "<%= render('test/card', unknown: 1) { 'Body' } %>",
-      "test/_card.html.erb" => "<%# locals: () %><div><%= yield %></div>"
-    )
-    view = ActionView::Base.with_empty_template_cache.with_view_paths([resolver])
-
-    error = assert_raises(ActionView::Template::Error) do
-      view.render(template: "test/outer")
-    end
-
-    assert_instance_of ActionView::StrictLocalsError, error.cause
-    assert_match(/no locals accepted for \/test\/_card\.html\.erb/, error.message)
   end
 
   def test_render_partial_with_layout_raises_descriptive_error
