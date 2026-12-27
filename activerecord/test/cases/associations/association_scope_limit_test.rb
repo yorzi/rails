@@ -936,6 +936,29 @@ class AssociationScopeLimitTest < ActiveRecord::TestCase
     end
   end
 
+  if ActiveRecord::Base.lease_connection.supports_window_functions? ||
+    ActiveRecord::Base.lease_connection.supports_lateral_joins? && ActiveRecord::Base.lease_connection.supports_values_table?
+    def test_preload_association_with_limit_does_not_count_a_collection_join_twice
+      authors = preload_posts(Post.eager_load(:comments).order(:id).limit(2))
+      author = authors.find { |record| record.id == authors(:david).id }
+
+      assert_equal [posts(:welcome), posts(:thinking)], author.limited_posts.to_a
+    end
+
+    def test_preload_association_with_limit_and_a_scope_that_eager_loads
+      [Post.eager_load(:author), Post.includes(:author).references(:authors)].each do |scope|
+        scope = scope.where("authors.name = ?", "David").order(id: :desc).limit(2)
+        authors = preload_posts(scope)
+        assert authors.any? { |author| author.limited_posts.size == 2 }
+
+        authors.each do |author|
+          assert_equal scope.where(author_id: author.id).to_a, author.limited_posts.to_a
+          author.limited_posts.each { |post| assert_predicate post.association(:author), :loaded? }
+        end
+      end
+    end
+  end
+
   def test_preload_association_with_limit_warns_without_lateral_joins
     log = StringIO.new
 

@@ -182,6 +182,19 @@ module ActiveRecord
                 relation.groupable_distinct?
             end
 
+            # Build the joins the scope normally adds when it loads, and
+            # preload those associations on the rows the subquery picks.
+            def join_eager_loaded_associations(relation)
+              return relation unless relation.eager_loading?
+
+              associations = relation.eager_load_values | relation.includes_values
+              dependency = relation.construct_join_dependency(associations, Arel::Nodes::OuterJoin)
+              # A collection join can give the same record several rows.
+              return relation if dependency.reflections.any?(&:collection?)
+
+              relation.joins(dependency).preload(*associations)
+            end
+
             # An integer key goes as the widest of those types: one its column
             # has no room for matches no row rather than raising.
             def bind_type(type)
@@ -256,6 +269,7 @@ module ActiveRecord
               # subquery picks with a `LIMIT` of its own.
               inner.limit!(1) if picks_one_record
 
+              inner = join_eager_loaded_associations(inner)
               join = Arel::Nodes::CrossJoin.new(
                 Arel::Nodes::TableAlias.new(Arel::Nodes::Lateral.new(inner.arel.ast), table.name)
               )
@@ -277,7 +291,7 @@ module ActiveRecord
                                 .joins(join)
                                 .select(*selects)
 
-              lateral = carry_over(lateral, relation)
+              lateral = carry_over(lateral, inner)
               lateral.extract_columns!(extracted) unless extracted.empty?
               lateral
             end
@@ -306,6 +320,7 @@ module ActiveRecord
 
               # Rows a scope rolls up are rolled up before they are numbered,
               # so what one of them stands for has to be one owner's.
+              inner = join_eager_loaded_associations(inner)
               ast = inner.group_rows_by(partitions).arel.ast
 
               window = Arel::Nodes::Window.new
@@ -331,7 +346,7 @@ module ActiveRecord
               outer = outer.where(number.lteq(offset.to_i + limit)) if limit
 
               # The number says which rows to keep, not what the records are.
-              carry_over(outer, relation).extract_columns!(extracted << number.name)
+              carry_over(outer, inner).extract_columns!(extracted << number.name)
             end
 
             def owner_keys_filter(chain, partitions)
