@@ -20,7 +20,13 @@ module ActiveRecord
           @preloaded_records ||= owners.flat_map { |owner| records_by_owner[owner] }.uniq(&:__id__)
         end
 
+        def pairs_owners?
+          !!@owner_chain&.pairs
+        end
+
         def records_by_owner
+          return source_records_by_owner if pairs_owners?
+
           # Distinct objects for the same row are different owners, as in Association#load_records.
           @records_by_owner ||= owners.each_with_object({}.compare_by_identity) do |owner, result|
             if loaded?(owner)
@@ -107,14 +113,16 @@ module ActiveRecord
             @source_preloaders ||= ActiveRecord::Associations::Preloader.new(records: middle_records, associations: source_reflection.name, scope: scope, associate_by_default: false).loaders.tap do |loaders|
               loaders.each(&:ignore_loaded_target!) if source_scope_filters_source? || through_scope_skipped?
 
-              if limits_per_owner?
+              if @owner_chain && loaders.one? && !reflection.options[:disable_joins]
+                loaders.first.correlate_to_owners!(@owner_chain)
+              elsif limits_per_owner?
                 # A `has_one` link leaves one record in between for each owner,
                 # so the keys of those records apply the limit per owner as they
                 # are, and the chain reaches no further than them to correlate.
                 if through_reflection.limits_per_record? && through_reflection.reads_one_record?
                   loaders.each(&:limits_per_record!)
                 else
-                  loaders.each { |loader| loader.correlate_to_owners!(reflection, owners) }
+                  loaders.each { |loader| loader.correlate_to_owners!(OwnerChain.new(reflection, owners)) }
                 end
               else
                 # These keys are the records in between, not the owners here, so

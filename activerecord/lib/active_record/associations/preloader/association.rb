@@ -486,7 +486,8 @@ module ActiveRecord
           def attributes_owners?
             return @attributes_owners if defined?(@attributes_owners)
 
-            @attributes_owners = @reflection.source_reflection.belongs_to? || reads_one_record_in_between?
+            source = @reflection.source_reflection
+            @attributes_owners = source.belongs_to? || source.through_reflection? || reads_one_record_in_between?
           end
 
           def owners_by_key
@@ -737,8 +738,8 @@ module ActiveRecord
 
         # A through association's limit picks its owners' records, not the keys
         # of this query: correlate it to those owners, through the chain's links.
-        def correlate_to_owners!(reflection, owners)
-          @owner_chain = OwnerChain.new(reflection, owners)
+        def correlate_to_owners!(chain)
+          @owner_chain = chain
           @limits_per_record = true
 
           # They came back under the owners' limit, which is not what this

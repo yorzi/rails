@@ -10,7 +10,7 @@ require "models/comment"
 # loading strategies are covered here: `includes` picks between them, so they
 # must agree.
 class AssociationScopeLimitTest < ActiveRecord::TestCase
-  fixtures :authors, :author_addresses, :posts, :comments
+  fixtures :authors, :author_addresses, :posts, :comments, :tags, :taggings
 
   # The option is declared on the association, so the shared associations of
   # `Author` are declared again here with it.
@@ -933,6 +933,42 @@ class AssociationScopeLimitTest < ActiveRecord::TestCase
 
       assert_equal preloaded.map { |author| author.posts_sorted_by_id_limited.map(&:id) },
         eager_loaded.map { |author| author.posts_sorted_by_id_limited.map(&:id) }
+    end
+  end
+
+  connection = ActiveRecord::Base.lease_connection
+  if connection.supports_window_functions? ||
+    connection.supports_lateral_joins? && connection.supports_values_table?
+    def test_preload_a_limit_on_a_through_association_whose_source_is_also_a_through_association
+      klass = through_limit_author
+      klass.has_many :last_tags, -> { order(id: :desc).limit(2) }, through: :posts, source: :tags, limits_per_record: true
+
+      authors = klass.order(:id).preload(:last_tags).to_a
+      assert_predicate authors.flat_map(&:last_tags), :any?
+      authors.each do |author|
+        assert_equal klass.find(author.id).last_tags.to_a, author.last_tags.to_a
+      end
+    end
+
+    def test_preload_keeps_joins_disabled_on_a_nested_source
+      klass = through_limit_author
+      klass.has_many :last_tags, -> { order(id: :desc).limit(2) },
+        through: :posts, source: :no_joins_tags, limits_per_record: true
+
+      queries = capture_sql { klass.preload(:last_tags).to_a }
+      assert_no_match(/LATERAL|ROW_NUMBER/, queries.join("\n"))
+    end
+  end
+
+  def test_preload_of_a_nested_source_falls_back_without_partitioning
+    klass = through_limit_author
+    klass.has_many :last_tags, -> { order(id: :desc).limit(2) }, through: :posts, source: :tags, limits_per_record: true
+    klass.has_many :batch_tags, -> { order(id: :desc).limit(2) }, through: :posts, source: :tags
+
+    without_partitioning do
+      expected = klass.order(:id).preload(:batch_tags).map { |author| author.batch_tags.to_a }
+      assert_predicate expected.flatten, :any?
+      assert_equal expected, klass.order(:id).preload(:last_tags).map { |author| author.last_tags.to_a }
     end
   end
 
