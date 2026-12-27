@@ -592,6 +592,28 @@ class HasOneThroughAssociationsTest < ActiveRecord::TestCase
     assert_same club, member.club
   end
 
+  def test_has_one_through_reads_target_built_after_an_empty_read
+    member = Member.new(name: "Chris")
+    assert_nil member.club
+
+    club = clubs(:boring_club)
+    member.build_current_membership(club: club)
+    assert_no_queries { assert_same club, member.club }
+
+    member.save!
+    assert_equal club, member.club
+  end
+
+  def test_has_one_through_reads_target_assigned_after_reading_an_empty_source
+    member = Member.new(name: "Chris")
+    membership = member.build_current_membership
+    assert_nil member.club
+
+    club = clubs(:boring_club)
+    membership.club = club
+    assert_no_queries { assert_same club, member.club }
+  end
+
   def test_has_one_through_load_target_reads_target_through_new_records
     club = Club.new(name: "LRUG")
     member = Member.new(name: "Chris", current_membership: CurrentMembership.new(club: club))

@@ -7,6 +7,10 @@ module ActiveRecord
     class HasOneThroughAssociation < HasOneAssociation # :nodoc:
       include ThroughAssociation
 
+      def loaded!
+        super unless target_in_memory? && through_reflection.has_one? && target.nil?
+      end
+
       def reference_changed_for_autosave?(record)
         inverse_type_changed = if reflection.inverse_of&.polymorphic?
           record.read_attr(reflection.inverse_of.foreign_type) != reflection.active_record.polymorphic_name

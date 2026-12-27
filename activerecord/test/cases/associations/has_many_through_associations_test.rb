@@ -1433,6 +1433,48 @@ class HasManyThroughAssociationsTest < ActiveRecord::TestCase
     assert_equal [person], post.people
   end
 
+  def test_has_many_through_reads_records_built_after_an_empty_read_and_saved
+    post = Post.new(title: "t", body: "b")
+    assert_empty post.people
+
+    person = people(:michael)
+    post.readers.build(person: person)
+    post.save!
+
+    assert_equal [person], post.people.to_a
+  end
+
+  def test_has_many_through_reads_records_built_after_adding_a_target_and_saving
+    post = Post.new(title: "t", body: "b")
+    post.people << people(:david)
+    post.readers.build(person: people(:michael))
+
+    assert_difference -> { Reader.count }, 2 do
+      post.save!
+    end
+    assert_equal [people(:michael), people(:david)].sort_by(&:id), post.people.sort_by(&:id)
+  end
+
+  def test_has_many_through_keeps_added_records_when_read_during_create
+    klass = Class.new(ActiveRecord::Base) do
+      self.table_name = "posts"
+      def self.name; "Post"; end
+
+      attr_reader :during_create
+      after_create { @during_create = people.to_a }
+      has_many :readers, foreign_key: :post_id
+      has_many :people, through: :readers
+    end
+
+    post = klass.new(title: "t", body: "b")
+    post.people << people(:david)
+    assert_difference -> { Reader.count }, 1 do
+      post.save!
+    end
+    assert_equal [people(:david)], post.during_create
+    assert_equal [people(:david)], post.reload.people.to_a
+  end
+
   def test_has_many_through_does_not_repeat_added_records_in_memory
     post = Post.new
     built = post.readers.build.build_person
@@ -1478,6 +1520,7 @@ class HasManyThroughAssociationsTest < ActiveRecord::TestCase
     assert_difference -> { Reader.count }, 2 do
       post.save!
     end
+    assert_equal [person, added].sort_by(&:id), post.people.sort_by(&:id)
     assert_equal [person, added].sort_by(&:id), post.reload.people.sort_by(&:id)
   end
 

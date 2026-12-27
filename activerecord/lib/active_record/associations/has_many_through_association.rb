@@ -29,7 +29,14 @@ module ActiveRecord
           return unless super
         end
 
+        built = @through_records&.key?(record) && owner.previously_new_record?
         save_through_record(record)
+
+        # Keep directly added records loaded until autosave has inserted them all.
+        # Other through records are only visible in the database after the save.
+        if built && @through_records.empty? && through_reflection.collection? && through_association.target.size > target.size
+          @loaded = false
+        end
 
         record
       end
@@ -37,16 +44,10 @@ module ActiveRecord
       # Records found in memory aren't kept in `@target`, since autosave would
       # build a second through record for each of them.
       def records
-        super
-        return target unless target_in_memory?
+        return super unless target_in_memory?
 
         records = difference(find_target_in_memory, target)
-        return target if records.empty?
-
-        # Read them from the database once the owner is saved. Added records
-        # must stay loaded, or a read during the save could drop them.
-        @loaded = false if target.empty?
-        target + records
+        records.empty? ? target : target + records
       end
 
       # There is nothing to read from the database.
