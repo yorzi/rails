@@ -102,6 +102,24 @@ class SchematizedJsonTest < ActiveModel::TestCase
     assert_not @account.premium?
   end
 
+  test "a delegated json schema on an alias reads and resets the original attribute" do
+    klass = Class.new do
+      include ActiveModel::Attributes
+      include ActiveModel::SchematizedJson
+
+      attribute :settings
+      alias_attribute :preferences, :settings
+      has_delegated_json :preferences, max_invites: 10
+    end
+
+    record = klass.new
+    assert_equal 10, record.max_invites
+    record.max_invites = "5"
+    assert_equal({ "max_invites" => 5 }, record.settings)
+    record.preferences = nil
+    assert_equal 10, record.max_invites
+  end
+
   test "schema defaults will not overwrite attribute defaults" do
     assert_not @account.flags_with_defaults.staff?
     assert @account.flags_with_defaults.early_adopter?

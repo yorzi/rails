@@ -102,6 +102,26 @@ class JsonAttributeTest < ActiveRecord::TestCase
     end
   end
 
+  def test_has_json_persists_defaults_for_an_aliased_attribute
+    klass = Class.new(ActiveRecord::Base) do
+      self.table_name = "json_data_type"
+      attribute :settings, :json
+      alias_attribute :preferences, :settings
+      has_json :preferences, max_invites: 10
+    end
+
+    klass.with(partial_inserts: true) do
+      model = klass.create!
+      stored = @connection.select_value("SELECT settings FROM #{klass.table_name} WHERE id = #{model.id}")
+      assert_equal({ "max_invites" => 10 }, JSON.parse(stored || "null"))
+      assert_not model.saved_change_to_settings?
+
+      model.preferences.max_invites = 5
+      model.preferences = nil
+      assert_equal 10, model.preferences.max_invites
+    end
+  end
+
   def test_has_delegated_json_persists_normalized_values
     model = JsonDataTypeWithDelegatedSchema.create!(nickname: "  Bob  ")
     stored = @connection.select_value("SELECT settings FROM #{JsonDataTypeWithDelegatedSchema.table_name} WHERE id = #{model.id}")

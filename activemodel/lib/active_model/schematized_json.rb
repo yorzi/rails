@@ -80,7 +80,7 @@ module ActiveModel
 
       private
         def define_json_attribute(attr, schema, &types)
-          attr_name = attr.to_s
+          attr_name = resolve_attribute_name(attr)
           # Types declared by symbol have no default, so they're nulled out.
           defaults = schema.to_h { |key, declaration| [ key.to_s, (declaration unless declaration.is_a?(Symbol)) ] }
 
