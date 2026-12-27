@@ -105,6 +105,8 @@ module ActiveModel
                 @attributes.write_from_database(attr_name, nil)
                 data = super()
               end
+            elsif frozen?
+              data = data.dup.freeze
             end
 
             # No memoization used in order to stay compatible with #reload (and because it's such a thin accessor).

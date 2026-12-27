@@ -123,6 +123,20 @@ class SchematizedJsonTest < ActiveModel::TestCase
     assert_raises(FrozenError) { frozen_account.settings.max_invites = 5 }
   end
 
+  test "freezing a clone prevents writes to initialized json attributes without freezing the original" do
+    @account.settings.max_invites = 15
+    @account.premium = true
+    frozen_account = @account.clone.freeze
+
+    assert_raises(FrozenError) { frozen_account.settings.max_invites = 5 }
+    assert_raises(FrozenError) { frozen_account.premium = false }
+    assert_equal 15, frozen_account.settings.max_invites
+    assert frozen_account.premium?
+
+    @account.settings.max_invites = 5
+    assert_equal 5, @account.settings.max_invites
+  end
+
   test "writes are a change" do
     @account.settings.max_invites = 5
     assert_predicate @account, :settings_changed?

@@ -90,6 +90,15 @@ class JsonAttributeTest < ActiveRecord::TestCase
     assert_equal true, model.settings.beta
   end
 
+  def test_has_json_prevents_writes_on_a_frozen_record
+    model = JsonDataTypeWithSchema.create!(settings: { max_invites: 5 }).reload.freeze
+
+    assert_raises(FrozenError) { model.settings = { max_invites: 10 } }
+    assert_raises(FrozenError) { model.settings.max_invites = 10 }
+    assert_equal 5, model.settings.max_invites
+    assert_not_predicate model, :changed?
+  end
+
   def test_has_json_persists_defaults_on_insert
     [true, false].each do |partial_inserts|
       JsonDataTypeWithSchema.with(partial_inserts: partial_inserts) do
