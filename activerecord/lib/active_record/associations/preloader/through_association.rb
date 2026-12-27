@@ -90,7 +90,8 @@ module ActiveRecord
           def through_scope_filters_source?
             !reflection.options[:disable_joins] &&
               through_reflection.klass.table_name != klass.table_name &&
-              !reflection_scope.where_clause.empty?
+              !reflection_scope.where_clause.empty? &&
+              !limits_per_owner?
           end
 
         private
@@ -134,17 +135,33 @@ module ActiveRecord
           # The limit picks the owners' records only where it is the
           # association's own: loading it leaves any other behind too.
           def limits_per_owner?
+            return @limits_per_owner if defined?(@limits_per_owner)
+
+            @limits_per_owner = applies_own_limit?
+          end
+
+          def applies_own_limit?
             return false unless reflection.limits_per_record?
             return false if owners.empty?
-            # Without a join there is no chain to correlate, and a through
-            # query that loads the source does so under a scope of its own.
-            return false if reflection.options[:disable_joins] || through_scope_filters_source?
+            # Without a join there is no chain to correlate.
+            return false if reflection.options[:disable_joins]
             own_scope = reflection.scope
             # One that takes the owner reads a different limit for each of them.
             return false unless own_scope && own_scope.arity == 0
 
             own_scope = reflection.scope_for(klass.unscoped)
-            !!(own_scope.limit_value || own_scope.offset_value)
+            return false unless own_scope.limit_value || own_scope.offset_value
+            return true if reflection_scope.where_clause.empty? || through_reflection.klass.table_name == klass.table_name
+
+            # A source query correlated to the owners joins the links itself,
+            # so it can apply the conditions before picking each owner's rows.
+            return false if source_reflection.through_reflection? || scope.eager_loading?
+            return false if through_reflection.limits_per_record? && through_reflection.reads_one_record?
+
+            klass.with_connection do |connection|
+              connection.supports_lateral_joins? && connection.supports_values_table? ||
+                LoaderQuery.row_number_partition?(connection, scope)
+            end
           end
 
           def middle_records

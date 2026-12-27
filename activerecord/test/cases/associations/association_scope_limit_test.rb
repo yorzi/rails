@@ -936,6 +936,51 @@ class AssociationScopeLimitTest < ActiveRecord::TestCase
     end
   end
 
+  connection = ActiveRecord::Base.lease_connection
+  if connection.supports_window_functions? ||
+    connection.supports_lateral_joins? && connection.supports_values_table?
+    def test_preload_applies_the_limit_of_a_through_association_whose_scope_has_conditions
+      klass = through_limit_author
+      klass.has_many :recent_comments, -> { where(type: "Comment").order(id: :desc).limit(1) },
+        through: :posts, source: :comments, limits_per_record: true
+      klass.has_many :post_comments, -> { where(posts: { type: "Post" }).order(id: :desc).limit(1) },
+        through: :posts, source: :comments, limits_per_record: true
+      klass.has_many :discussed_posts, -> { where(comments: { type: "Comment" }).distinct.order(id: :desc).limit(1) },
+        through: :comments, source: :post, limits_per_record: true
+
+      [:recent_comments, :post_comments, :discussed_posts].each do |name|
+        authors = klass.order(:id).preload(name).to_a
+        assert authors.any? { |author| author.public_send(name).any? }
+
+        authors.each do |author|
+          assert_equal klass.find(author.id).public_send(name).map(&:id), author.public_send(name).map(&:id), name.inspect
+        end
+      end
+    end
+  end
+
+  def test_preload_keeps_filters_on_the_link_when_the_source_query_does_not_join_it
+    klass = through_limit_author
+    klass.has_one :first_post, -> { order(:id) }, class_name: "Post", foreign_key: :author_id, limits_per_record: true
+    klass.has_many :first_comments, -> { where(posts: { type: "Post" }).order(:id).limit(1) },
+      through: :first_post, source: :comments, limits_per_record: true
+
+    author = klass.preload(:first_comments).find(authors(:david).id)
+    assert_predicate author.first_comments, :any?
+    assert author.first_comments.all? { |comment| comment.post_id == posts(:welcome).id }
+  end
+
+  def test_preload_filters_the_link_when_the_limit_cannot_be_applied
+    klass = through_limit_author
+    klass.has_many :post_comments, -> { where(posts: { type: "Post" }).order(id: :desc).limit(1) },
+      through: :posts, source: :comments, limits_per_record: true
+
+    without_partitioning do
+      author = klass.preload(:post_comments).find(authors(:david).id)
+      assert_equal author.posts.where(type: "Post").flat_map(&:comments).map(&:id).sort, author.post_comments.map(&:id).sort
+    end
+  end
+
   def test_preload_association_with_limit_warns_without_lateral_joins
     log = StringIO.new
 

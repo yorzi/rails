@@ -148,7 +148,7 @@ module ActiveRecord
               relation.model.with_connection do |connection|
                 reason = no_lateral_join_reason(connection, relation)
                 next partition_by_lateral(connection, relation, keys) unless reason
-                next partition_by_row_number(relation) if row_number_partition?(connection, relation)
+                next partition_by_row_number(relation) if limits_per_record && LoaderQuery.row_number_partition?(connection, relation)
 
                 # Nothing the scope asked for is left out here: the records are
                 # read as they were, and the first of each owner's is kept.
@@ -176,8 +176,8 @@ module ActiveRecord
 
             # Without a LATERAL subquery, a window function numbers the rows for
             # the limit, where the scope neither locks them nor ranks them.
-            def row_number_partition?(connection, relation)
-              limits_per_record && connection.supports_window_functions? &&
+            def self.row_number_partition?(connection, relation)
+              connection.supports_window_functions? &&
                 relation.distinct_on_values.empty? && !relation.lock_value &&
                 relation.groupable_distinct?
             end
