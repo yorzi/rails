@@ -34,9 +34,68 @@ class ActiveRecord::Encryption::EncryptableRecordMessagePackSerializedTest < Act
     end
   end
 
+  test "binary data can be encrypted with a message pack previous scheme" do
+    raw_bytes = (0..127).map(&:chr).join
+    book = EncryptedBookWithBinaryMessagePackPreviousScheme.create!(name: "Binary", logo: raw_bytes)
+
+    assert_equal raw_bytes, book.reload.logo
+    assert_equal book, EncryptedBookWithBinaryMessagePackPreviousScheme.find_by(logo: raw_bytes)
+  end
+
+  test "previous schemes of binary columns serialize to binary data" do
+    type = EncryptedBookWithBinaryDefaultPreviousScheme.type_for_attribute(:logo)
+
+    assert_instance_of ActiveModel::Type::Binary::Data, type.serialize("raw-bytes")
+  end
+
+  test "serialized binary data can be encrypted with a message pack previous scheme" do
+    payload = { "version" => 1, "tags" => ["a", "b"] }
+    book = EncryptedBookWithSerializedBinaryMessagePackPreviousScheme.create!(name: "Serialized", logo: payload)
+
+    assert_equal payload, book.reload.logo
+    assert_equal book, EncryptedBookWithSerializedBinaryMessagePackPreviousScheme.find_by(logo: payload)
+  end
+
+  test "text columns cannot be encrypted with a message pack previous scheme" do
+    assert_raises(ActiveRecord::Encryption::Errors::Encoding) do
+      EncryptedBookWithTextMessagePackPreviousScheme.create!(name: "Dune")
+    end
+  end
+
   class EncryptedBookWithBinaryMessagePackSerialized < ActiveRecord::Base
     self.table_name = "encrypted_books"
 
     encrypts :logo, message_serializer: ActiveRecord::Encryption::MessagePackMessageSerializer.new
+  end
+
+  class EncryptedBookWithBinaryMessagePackPreviousScheme < ActiveRecord::Base
+    self.table_name = "encrypted_books"
+
+    encrypts :logo, deterministic: true, previous: [
+      { deterministic: true, message_serializer: ActiveRecord::Encryption::MessagePackMessageSerializer.new }
+    ]
+  end
+
+  class EncryptedBookWithBinaryDefaultPreviousScheme < ActiveRecord::Base
+    self.table_name = "encrypted_books"
+
+    encrypts :logo, deterministic: true, previous: [{ deterministic: true, downcase: false }]
+  end
+
+  class EncryptedBookWithSerializedBinaryMessagePackPreviousScheme < ActiveRecord::Base
+    self.table_name = "encrypted_books"
+
+    serialize :logo, coder: JSON
+    encrypts :logo, deterministic: true, previous: [
+      { deterministic: true, message_serializer: ActiveRecord::Encryption::MessagePackMessageSerializer.new }
+    ]
+  end
+
+  class EncryptedBookWithTextMessagePackPreviousScheme < ActiveRecord::Base
+    self.table_name = "encrypted_books"
+
+    encrypts :name, deterministic: true, previous: [
+      { deterministic: true, message_serializer: ActiveRecord::Encryption::MessagePackMessageSerializer.new }
+    ]
   end
 end
