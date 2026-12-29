@@ -99,8 +99,10 @@ module ActiveRecord
         end
 
         def build_previous_types_for(schemes)
+          previous_cast_type = cast_type.binary? ? ActiveModel::Type::Binary.new : ActiveModel::Type::String.new
+
           schemes.collect do |scheme|
-            EncryptedAttributeType.new(scheme: scheme, previous_type: true)
+            EncryptedAttributeType.new(scheme: scheme, cast_type: previous_cast_type, previous_type: true)
           end
         end
 

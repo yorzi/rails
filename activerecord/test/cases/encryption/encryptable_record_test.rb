@@ -596,6 +596,26 @@ class ActiveRecord::Encryption::EncryptableRecordTest < ActiveRecord::Encryption
     assert_equal "", EncryptedBookWithBinary.create!(logo: "").logo
   end
 
+  test "binary data encrypted with a previous deterministic scheme can be queried" do
+    old_scheme = { deterministic: true, key: "old key" }
+    old_book_class = Class.new(ActiveRecord::Base) do
+      self.table_name = "encrypted_books"
+      encrypts :logo, **old_scheme
+    end
+    book_class = Class.new(ActiveRecord::Base) do
+      self.table_name = "encrypted_books"
+      def self.name; "EncryptedBook"; end
+
+      encrypts :logo, deterministic: true, previous: old_scheme
+      validates :logo, uniqueness: true
+    end
+
+    book = old_book_class.create!(name: "Dune", logo: "logo bytes")
+
+    assert_equal book.id, book_class.find_by(logo: "logo bytes")&.id
+    assert_not_predicate book_class.new(name: "Emma", logo: "logo bytes"), :valid?
+  end
+
   test "binary data can be encrypted uncompressed" do
     low_bytes = (0..127).map(&:chr).join
     high_bytes = (128..255).map(&:chr).join
