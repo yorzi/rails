@@ -8,18 +8,58 @@ module ActiveRecord
 
     # `belongs_to` reflections with a counter cache whose class wasn't defined yet.
     UNREGISTERED_REFLECTIONS = Concurrent::Map.new # :nodoc:
+    REGISTERED_REFLECTIONS = Concurrent::Map.new # :nodoc:
 
     class << self
       def register_column(reflection) # :nodoc:
-        if klass = reflection.find_klass
+        return if reflection.polymorphic?
+
+        klass = reflection.find_klass
+        previous = REGISTERED_REFLECTIONS[reflection]
+        if klass && klass != previous
           if klass.respond_to?(:_counter_cache_columns)
             klass._counter_cache_columns = (klass._counter_cache_columns | [reflection.counter_cache_column]).freeze
           end
+          REGISTERED_REFLECTIONS[reflection] = klass
+          unregister_column(previous, reflection) if previous
+        end
+
+        if klass && final_klass?(reflection, klass)
           UNREGISTERED_REFLECTIONS.delete(reflection)
-        elsif !reflection.polymorphic?
+        else
           UNREGISTERED_REFLECTIONS[reflection] = true
         end
       end
+
+      private
+        def final_klass?(reflection, klass)
+          class_name = reflection.class_name
+          return true if class_name.start_with?("::")
+
+          owner_name = reflection.active_record.name
+          return false unless owner_name
+
+          (owner_name.demodulize == class_name && klass.to_s == class_name) ||
+            klass.to_s == "#{owner_name}::#{class_name}"
+        end
+
+        def unregister_column(klass, reflection)
+          return unless klass.respond_to?(:_counter_cache_columns)
+
+          column = reflection.counter_cache_column
+          still_used = klass._reflections.each_value.any? { |r| r.macro == :has_many && r.counter_cache_column == column }
+          unless still_used
+            REGISTERED_REFLECTIONS.each_pair do |other, target|
+              if target == klass && other.counter_cache_column == column
+                still_used = true
+                break
+              end
+            end
+          end
+          unless still_used
+            klass._counter_cache_columns = (klass._counter_cache_columns - [column]).freeze
+          end
+        end
     end
 
     included do

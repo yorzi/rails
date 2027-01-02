@@ -70,6 +70,42 @@ class CounterCacheTest < ActiveRecord::TestCase
     self.table_name = "categories"
   end
 
+  class ::ShadowedCounterTarget < ActiveRecord::Base
+    self.table_name = "categories"
+  end
+
+  module ShadowedNamespace
+    class Item < ActiveRecord::Base
+      self.table_name = "categorizations"
+      belongs_to :shadowed_counter_target, class_name: "ShadowedCounterTarget", foreign_key: :category_id, counter_cache: :categorizations_count
+    end
+
+    class ShadowedCounterTarget < ActiveRecord::Base
+      self.table_name = "categories"
+      has_many :items, class_name: "CounterCacheTest::ShadowedNamespace::Item", foreign_key: :category_id
+    end
+  end
+
+  class ::SharedCounterTarget < ActiveRecord::Base
+    self.table_name = "categories"
+  end
+
+  class ::TopLevelSharedItem < ActiveRecord::Base
+    self.table_name = "categorizations"
+    belongs_to :shared_counter_target, class_name: "::SharedCounterTarget", foreign_key: :category_id, counter_cache: :categorizations_count
+  end
+
+  module SharedNamespace
+    class Item < ActiveRecord::Base
+      self.table_name = "categorizations"
+      belongs_to :shared_counter_target, class_name: "SharedCounterTarget", foreign_key: :category_id, counter_cache: :categorizations_count
+    end
+
+    class SharedCounterTarget < ActiveRecord::Base
+      self.table_name = "categories"
+    end
+  end
+
   setup do
     @topic = Topic.find(1)
   end
@@ -966,6 +1002,26 @@ class CounterCacheTest < ActiveRecord::TestCase
 
   test "counter cache does not keep an association from finding a class defined later" do
     assert_equal Namespaced::Post, Namespaced::Categorization.reflect_on_association(:post).klass
+    assert Namespaced::Post.counter_cache_column?("tags_count")
+  end
+
+  test "namespaced model defined after belongs_to registers its counter cache when a top-level class of the same name exists" do
+    assert_equal ShadowedNamespace::ShadowedCounterTarget, ShadowedNamespace::Item.reflect_on_association(:shadowed_counter_target).klass
+    assert ShadowedNamespace::ShadowedCounterTarget.counter_cache_column?("categorizations_count")
+    assert_not ::ShadowedCounterTarget.counter_cache_column?("categorizations_count")
+
+    category = ShadowedNamespace::ShadowedCounterTarget.create!(name: "Shadowed")
+    ShadowedNamespace::Item.create!(shadowed_counter_target: category)
+    assert_equal 1, category.reload.categorizations_count
+
+    copy = category.dup
+    copy.save!
+    assert_equal 0, copy.reload.categorizations_count.to_i
+  end
+
+  test "re-registering a shadowed namespaced counter cache preserves an explicit top-level counter cache on the outer class" do
+    assert SharedNamespace::SharedCounterTarget.counter_cache_column?("categorizations_count")
+    assert ::SharedCounterTarget.counter_cache_column?("categorizations_count")
   end
 
   test "namespaced counter cache is not written like other attributes" do
